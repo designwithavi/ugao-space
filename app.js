@@ -11,6 +11,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
 import * as D from './data.js';
 import * as M from './models.js';
+import { FloorTracker } from './track.js';
 
 const $ = id => document.getElementById(id);
 
@@ -661,9 +662,6 @@ const canCamera = !!navigator.mediaDevices?.getUserMedia && window.isSecureConte
 let xrSupported = false;
 const xrCheck = (navigator.xr?.isSessionSupported('immersive-ar') ?? Promise.resolve(false)).catch(() => false)
   .then(v => { xrSupported = v; });
-// Inside the Variant Launch viewer on iPhone, WebXR appears once its SDK is ready: check again then
-addEventListener('ugao-vlaunch', () => navigator.xr?.isSessionSupported('immersive-ar').then(v => { xrSupported = v; }).catch(() => {}));
-const launchNeeded = () => !!(window.vlaunch?.launchRequired && window.VLaunch && !xrSupported);
 xrCheck.then(() => {
   if (xrSupported || canCamera) return;
   if (matchMedia('(pointer: fine)').matches) { $('openOnPhone').hidden = false; $('arBtn').hidden = true; setTimeout(renderQr, 300); }
@@ -717,7 +715,7 @@ function addBackFaces(root) {
   }
 }
 function scheduleQuickLook() {
-  if (!quickLook || view !== 'plant') return;
+  return; // Apple viewer no longer used: everything stays in this page
   clearTimeout(qlTimer); qlTimer = setTimeout(prepareQuickLook, 500);
 }
 function openQuickLook(url) {
@@ -734,10 +732,9 @@ async function startQuickLook() {
 }
 
 $('arBtn').onclick = () => {
-  // iPhone Safari: reopen this same page (same look, same URL) with Apple's AR tracking switched on. Has to run in the tap.
-  if (launchNeeded()) { toast('Opening the AR view…'); window.VLaunch.launch(location.href); }
-  else if (xrSupported) startXR();
-  else if (quickLook) startQuickLook();               // no Launch key yet: Apple's AR viewer
+  // Everything stays in this page: phones with WebXR (Android) track the room themselves; iPhone uses our own
+  // camera view with floor tracking (track.js). Apple's viewer is only an optional link in Setup.
+  if (xrSupported) startXR();
   else if (canCamera) startCamera();
   else toast('Open this page on a phone or tablet to see the plant in your room.');
 };
@@ -764,11 +761,9 @@ function enterAR(mode) {
   arEl.hidden = false; arEl.classList.toggle('xr', mode === 'xr');
   $('arShot').hidden = mode === 'xr';          // WebXR does not let a page read the camera image
   $('arHeightRow').hidden = mode === 'xr';      // WebXR measures the floor itself
-  $('arQuickLook').hidden = !(mode === 'camera' && isIOS);
+  $('arQuickLook').hidden = true;                 // everything stays in this page
   $('arSetupTab').hidden = mode === 'xr';         // nothing to set up when the phone tracks the room
-  $('arSetupNote').textContent = isIOS
-    ? 'On iPhone the browser can follow the phone turning but not you walking. Stay in one spot and turn to look around.'
-    : 'This browser can follow the phone turning but not you walking. Stay in one spot and turn to look around.';
+  $('arSetupNote').textContent = 'Walk slowly and keep some floor in view: the camera follows the floor to keep the plant in place. Set how high you hold the phone so its size is right.';
   setPanel(false, 'plant');
   anchor.visible = false; controls.enabled = false;
   document.body.style.overflow = 'hidden';
@@ -779,7 +774,7 @@ function exitAR() {
   if (xrSession) { const s = xrSession; xrSession = null; s.end().catch(() => {}); }
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
   if (videoTex) { bgMesh.material.map = null; videoTex.dispose(); videoTex = null; }
-  removeEventListener('deviceorientation', onOrient); orient = null;
+  removeEventListener('deviceorientation', onOrient); orient = null; orientLog.length = 0; tracker.ok = false;
   hitSource = null; arMode = null; placed = false;
   arEl.hidden = true; arEl.classList.remove('xr');
   if (renderer.domElement.parentNode !== viewer) viewer.append(renderer.domElement);
@@ -849,10 +844,31 @@ async function startCamera() {
   $('arCanvasHost').append(renderer.domElement);
   arCam.position.set(0, state.phoneHeight, 0);
   resize();
-  video.addEventListener('loadedmetadata', resize, { once: true });
+  const begin = () => { resize(); tracker.start(video.videoWidth, video.videoHeight, state.phoneHeight); };
+  if (video.videoWidth) begin(); else video.addEventListener('loadedmetadata', begin, { once: true });
 }
 
-function onOrient(e) { if (e.alpha != null) orient = e; }
+// Motion-sensor readings are a little ahead of the camera picture; draw (and track) with the reading that
+// matches the frame on screen, so the plant doesn't swim when you turn.
+const SENSOR_LAG = 45; // ms
+const orientLog = [];
+function onOrient(e) {
+  if (e.alpha == null) return;
+  orient = e;
+  orientLog.push({ t: performance.now(), a: e.alpha, b: e.beta, g: e.gamma });
+  if (orientLog.length > 40) orientLog.shift();
+}
+function orientAt(t) {
+  let best = orientLog[orientLog.length - 1];
+  for (let i = orientLog.length - 1; i >= 0; i--) { best = orientLog[i]; if (orientLog[i].t <= t) break; }
+  return best;
+}
+
+// Walk-around: follow the floor texture between camera frames
+const tracker = new FloorTracker();
+let lastFrameTime = -1, lastTrackT = 0, trackLowSince = 0;
+const qPrevCam = new THREE.Quaternion();
+let lastCamT = 0;
 
 // The camera picture is drawn inside the 3D view (one canvas, filling the screen, cropped like a photo app),
 // so the plant and the room can never drift apart because of page layout.
@@ -888,8 +904,8 @@ const Z = new THREE.Vector3(0, 0, 1), floor = new THREE.Plane(new THREE.Vector3(
 function cameraFrame() {
   arCam.position.y = state.phoneHeight;
   if (orient) {
-    const d = THREE.MathUtils.degToRad;
-    euler.set(d(orient.beta), d(orient.alpha), -d(orient.gamma), 'YXZ');
+    const d = THREE.MathUtils.degToRad, o = orientAt(performance.now() - SENSOR_LAG);
+    euler.set(d(o.b), d(o.a), -d(o.g), 'YXZ');
     qTarget.setFromEuler(euler).multiply(qWorld)
       .multiply(qScreen.setFromAxisAngle(Z, -d(screen.orientation?.angle ?? window.orientation ?? 0)));
     // Follow fast turns at once (so the plant stays put on the floor), smooth only the tiny sensor jitter
@@ -898,6 +914,17 @@ function cameraFrame() {
   } else {
     arCam.rotation.set(-0.6, 0, 0); // no motion sensor: assume the phone is tilted towards the floor
   }
+  // Walking: move the camera by what the floor tracking measured (metres, from the phone's height)
+  const now = performance.now(), dtc = Math.max(0.001, (now - lastCamT) / 1000); lastCamT = now;
+  const turning = arCam.quaternion.angleTo(qPrevCam) / dtc; qPrevCam.copy(arCam.quaternion);
+  // a new camera frame (its clock moved), or at most ~30 times a second if the clock is coarse
+  const newFrame = video.currentTime !== lastFrameTime || now - lastTrackT > 40;
+  if (newFrame && tracker.ok && orient && video.readyState >= 2) {
+    lastFrameTime = video.currentTime; lastTrackT = now;
+    tracker.update(video, arCam.quaternion, state.phoneHeight, turning);
+  }
+  if (tracker.ok) arCam.position.set(tracker.pos.x, state.phoneHeight, tracker.pos.z);
+  trackLowSince = tracker.ok && orient && tracker.quality < 0.3 ? (trackLowSince || now) : 0;
   arCam.updateMatrixWorld();
   ray.setFromCamera(aimNdc(), arCam);
   floorHit = !!ray.ray.intersectPlane(floor, hitPos) && hitPos.distanceTo(arCam.position) < 7;
@@ -925,7 +952,8 @@ function followReticle(cam) {
   const text = !floorHit && !placed
     ? (arMode === 'camera' && !orient ? 'Hold your phone still, tilted towards the floor' : 'Point at the floor and move your phone slowly')
     : !placed ? 'Tap the screen to place the plant'
-    : performance.now() - placedAt < 4000 ? 'Drag sideways to turn it' : '';
+    : performance.now() - placedAt < 4000 ? 'Drag sideways to turn it · walk around it slowly'
+    : trackLowSince && performance.now() - trackLowSince > 1500 ? 'Keep some floor in view so the plant can stay put' : '';
   if (hint.textContent !== text) hint.textContent = text;
 }
 function placeNow() {

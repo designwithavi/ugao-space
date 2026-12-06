@@ -11,12 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script>
-    // Variant Launch brings WebXR (Apple's own AR tracking) to iPhone, so the camera view stays in this page and you
-    // can walk around the plant. The key is the project key from launchar.app (domain designwithavi.github.io authorised there).
-    addEventListener('vlaunch-initialized', e => { window.vlaunch = e.detail; dispatchEvent(new Event('ugao-vlaunch')); });
-  </script>
-  <script src="https://launchar.app/sdk/v1?key=c5Pv1wjCPGC6LGeJ2gyfEqmSqeY0ihnu"></script>
+  <!-- vision library for walk-around tracking in the camera view (track.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsfeat@0.0.8/build/jsfeat.min.js" defer></script>
   <script type="importmap">
   {
     "imports": {
