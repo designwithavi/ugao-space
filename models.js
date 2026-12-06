@@ -203,7 +203,7 @@ const PLANTS = {
     for (let i = 0; i < 22; i++) { // climbing the moss stick
       const y = 0.08 + i * 0.038, yaw = i * 2.2 + r() * 0.5;
       const { dir, top, out } = yawTilt(yaw, 1.1 + r() * 0.4);
-      const L = 0.13 + r() * 0.05 - i * 0.002;
+      const L = 0.2 + r() * 0.05 - i * 0.003;
       addLeaf(g, 'pothos', out.clone().multiplyScalar(0.035).add(v3(0, y, 0)), dir, top, L, L * 0.75, 0.15, 0.1, 0);
     }
     for (let i = 0; i < 8; i++) { // spilling over the rim
