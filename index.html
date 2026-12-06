@@ -25,6 +25,20 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <!-- loading screen: plain HTML and CSS so it shows at once, before the 3D code has loaded; app.js lifts it -->
+  <div class="splash" id="splash" aria-live="polite" aria-label="Loading Ugaoo Space">
+    <div class="splash-mark">
+      <svg class="sprout" viewBox="0 0 120 120" aria-hidden="true">
+        <ellipse class="soil" cx="60" cy="104" rx="30" ry="5"/>
+        <rect class="stem" x="58" y="50" width="4" height="54" rx="2"/>
+        <path class="leaf left" d="M60 66 C44 66 32 56 30 40 C46 40 58 50 60 66 Z"/>
+        <path class="leaf right" d="M60 58 C62 40 76 28 94 28 C92 46 78 58 60 58 Z"/>
+      </svg>
+      <div class="splash-logo"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></div>
+    </div>
+    <div class="splash-bar"><i></i></div>
+    <p class="splash-note">Growing your plants…</p>
+  </div>
   <div class="app">
 
     <!-- ===== Explore ===== -->

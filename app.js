@@ -320,6 +320,10 @@ let cart = store.get('ugao.cart', []); // [{ plant, size, planter, stand, qty }]
 const quizSaved = store.get('ugao.space', null);
 if (quizSaved) Object.assign(state.quiz, quizSaved);
 
+// Micro-animations: replay a CSS animation class on an element, and let a grid of cards rise in once
+function replay(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function enterGrid(grid) { grid.classList.add('enter'); clearTimeout(grid._enter); grid._enter = setTimeout(() => grid.classList.remove('enter'), 1400); }
+let cardsEnter = true, booting = true;   // while the loading screen is up the cards wait to rise
 function toggleSaved(id) {
   saved.has(id) ? saved.delete(id) : saved.add(id);
   store.set('ugao.saved', [...saved]);
@@ -375,14 +379,14 @@ function buildFilters() {
 function plantCard(p) {
   const v = verdictFor(p);
   const b = document.createElement('div');
-  b.className = `card l${v.level}`; b.setAttribute('role', 'listitem'); b.tabIndex = 0;
+  b.className = `card l${v.level}`; b.setAttribute('role', 'listitem'); b.tabIndex = 0; b.dataset.id = p.id;
   b.innerHTML = `<div class="img"><img alt="" src="${thumbs[p.id] || ''}"></div>
     ${p.jackie ? `<span class="pick" title="Jackie’s pick">${ICON.sprout}</span>` : ''}
     <div class="info"><b>${p.name}</b><span class="p">${D.rupees(p.prices[1])}</span><span class="fit"><i></i>${shortVerdict(v)}</span></div>`;
   const fav = document.createElement('button');
   fav.className = 'icon-btn fav'; fav.type = 'button'; fav.innerHTML = ICON.heart;
   fav.setAttribute('aria-label', `Save ${p.name}`); fav.setAttribute('aria-pressed', saved.has(p.id));
-  fav.onclick = e => { e.stopPropagation(); toggleSaved(p.id); buildHome(); };
+  fav.onclick = e => { e.stopPropagation(); toggleSaved(p.id); buildHome(); replay($('grid').querySelector(`[data-id="${p.id}"] .fav`), 'pop'); };
   b.append(fav);
   const open = () => openPlant(p);
   b.onclick = open; b.onkeydown = e => { if (e.key === 'Enter') open(); };
@@ -422,7 +426,9 @@ function buildHome() {
   $('gridTitle').textContent = showSaved ? 'Your saved plants' : query ? `Results for “${query}”` : 'All plants';
   $('gridCount').textContent = `${list.length}`;
   const grid = $('grid'); grid.innerHTML = '';
-  list.forEach(p => grid.append(plantCard(p)));
+  list.forEach((p, i) => { const c = plantCard(p); c.style.setProperty('--i', Math.min(i, 12)); grid.append(c); });
+  if (cardsEnter && !booting) enterGrid(grid);
+  cardsEnter = false;
   $('gridEmpty').hidden = list.length > 0;
   $('gridEmpty').textContent = showSaved ? 'Tap the heart on a plant to save it here.' : 'No plants match these filters.';
 }
@@ -552,7 +558,7 @@ function buildVerdict() {
   return v;
 }
 
-$('detailHeart').onclick = () => { toggleSaved(state.plant.id); $('detailHeart').setAttribute('aria-pressed', saved.has(state.plant.id)); };
+$('detailHeart').onclick = () => { toggleSaved(state.plant.id); $('detailHeart').setAttribute('aria-pressed', saved.has(state.plant.id)); replay($('detailHeart'), 'pop'); };
 $('buyBtn').onclick = () => {
   const same = cart.find(l => l.plant === state.plant.id && l.size === state.size && l.planter === state.planter.id && l.stand === state.stand);
   if (same) same.qty++; else cart.push({ plant: state.plant.id, size: state.size, planter: state.planter.id, stand: state.stand, qty: 1 });
@@ -597,11 +603,13 @@ function addItem(p) {
   if (same) same.qty++; else cart.push({ item: p.id, qty: 1 });
   saveCart(); toast(`Added ${p.name} to your cart`);
 }
+let cartReady = false;   // no bump for the count shown when the page opens
 function saveCart() {
   cart = cart.filter(l => l.qty > 0);
   store.set('ugao.cart', cart);
-  const n = cart.reduce((a, l) => a + l.qty, 0);
+  const n = cart.reduce((a, l) => a + l.qty, 0), before = +$('cartBadge').textContent || 0;
   $('cartBadge').hidden = !n; $('cartBadge').textContent = n;
+  if (n > before && cartReady) replay($('cartBadge'), 'bump');
   if (view === 'cart') buildCart();
 }
 function buildCart() {
@@ -662,7 +670,7 @@ function route() {
   document.body.classList.toggle('in-detail', view === 'plant');
   const tab = view === 'home' ? (showSaved ? 'saved' : 'home') : view;
   document.querySelectorAll('.tab').forEach(t => { t.classList.toggle('on', t.dataset.tab === tab); t.toggleAttribute('aria-current', t.dataset.tab === tab); });
-  if (view === 'home') buildHome();
+  if (view === 'home') { cardsEnter = true; buildHome(); }
   if (view === 'cart') buildCart();
   if (view === 'space') buildQuiz();
   if (view === 'plant') {
@@ -1195,14 +1203,15 @@ function buildShelves() {
   const cats = $('storeCats'); cats.innerHTML = '';
   for (const [id, label] of D.STORE_CATS) cats.append(chip(label, storeCat === id, () => { storeCat = id; buildShelves(); }));
   const grid = $('storeGrid'); grid.innerHTML = '';
-  for (const p of D.allProducts().filter(p => storeCat === 'all' || p.cat === storeCat)) {
-    const b = document.createElement('div'); b.className = 'card prod'; b.setAttribute('role', 'listitem');
+  D.allProducts().filter(p => storeCat === 'all' || p.cat === storeCat).forEach((p, i) => {
+    const b = document.createElement('div'); b.className = 'card prod'; b.setAttribute('role', 'listitem'); b.style.setProperty('--i', Math.min(i, 12));
     b.innerHTML = `<div class="img"><img alt="" src="${productThumb(p)}"></div>
       <div class="info"><b>${p.name}</b><span class="p">${D.rupees(p.price)}</span><span class="cat">${p.blurb}</span></div>`;
     const add = document.createElement('button'); add.className = 'icon-btn add'; add.type = 'button'; add.innerHTML = ICON.plus;
     add.setAttribute('aria-label', `Add ${p.name} to cart`); add.onclick = e => { e.stopPropagation(); addItem(p); };
     b.append(add); grid.append(b);
-  }
+  });
+  enterGrid(grid);
 }
 
 // --- the walk-in shed ---
@@ -1338,6 +1347,11 @@ function putBack() {
 // Old share links (?plant=…) open that plant
 if (!location.hash && new URLSearchParams(location.search).has('plant')) history.replaceState(null, '', `${location.pathname}${location.search}#plant`);
 renderThumbs();
-saveCart();
+saveCart(); cartReady = true;
 route();
 resize();
+// lift the loading screen once the first page is drawn, after the sprout has had time to grow
+setTimeout(() => {
+  const sp = $('splash'); sp.classList.add('done'); setTimeout(() => sp.remove(), 600);
+  booting = false; if (view === 'home') enterGrid($('grid'));
+}, Math.max(150, 1900 - performance.now()));
