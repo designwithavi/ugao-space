@@ -13,6 +13,7 @@ import * as D from './data.js';
 import * as M from './models.js';
 import { FloorTracker } from './track.js';
 import * as S from './store.js';
+import * as R from './room.js';
 
 const $ = id => document.getElementById(id);
 
@@ -51,12 +52,24 @@ const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x7a6a55, 1.3));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7a6a55, 1.3); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
-sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
 
 // anchor = where the look stands (origin on the stage, a floor point in AR)
 const anchor = new THREE.Group(); scene.add(anchor);
+
+// a room around the plant on the plant page (never in AR): a sofa or a bed beside it shows how big it really is
+const roomHolder = new THREE.Group(); scene.add(roomHolder);
+const rooms = {};
+let roomKind = (() => { try { const k = localStorage.getItem('ugao.roomView'); if (R.ROOM_KINDS.some(r => r[0] === k)) return k; } catch { /* private mode */ } return null; })();
+const roomOn = () => roomKind !== 'none' && !arMode;
+function setRoom(kind) {
+  roomKind = kind; try { localStorage.setItem('ugao.roomView', kind); } catch { /* private mode */ }
+  roomHolder.clear();
+  if (kind !== 'none') { rooms[kind] ||= R.buildRoom(kind); roomHolder.add(rooms[kind]); }
+  frameKey = ''; applyLookInfo(); frameStage();
+}
 const shadow = M.contactShadow(); anchor.add(shadow);
 // the sun travels with the plant, so its shadow falls the same way wherever it is placed
 sun.position.set(1.1, 3, 1.5); anchor.add(sun, sun.target);
@@ -122,8 +135,14 @@ function growNow() {
 function applyLookInfo() {
   const { total, radius } = lookInfo;
   shadow.scale.setScalar(Math.max(0.25, radius * 2.6));
-  const e = Math.max(0.8, total * 0.75, radius * 1.6), sc = sun.shadow.camera;
-  sc.left = sc.bottom = -e; sc.right = sc.top = e; sc.near = 0.1; sc.far = 4 + total * 2; sc.updateProjectionMatrix();
+  const inRoom = roomOn(), sc = sun.shadow.camera;
+  roomHolder.visible = inRoom; ground.visible = !inRoom;
+  if (inRoom) rooms[roomKind]?.userData.place(radius);
+  // in a room the sun comes low through the window on the left; on the plain stage it stays high and to the right
+  if (inRoom) sun.position.copy(R.SUN_POS); else sun.position.set(1.1, 3, 1.5);
+  sun.intensity = inRoom ? 2.6 : 2.3; hemi.intensity = inRoom ? 0.6 : 1.3; scene.environmentIntensity = inRoom ? 0.28 : 0.55;
+  const e = inRoom ? 3.4 : Math.max(0.8, total * 0.75, radius * 1.6);
+  sc.left = sc.bottom = -e; sc.right = sc.top = e; sc.near = 0.1; sc.far = inRoom ? 12 : 4 + total * 2; sc.updateProjectionMatrix();
   const showLimit = state.quiz.clearance < 250 && state.years > 0;
   limitBar.visible = showLimit;
   limitBar.position.set(0, state.quiz.clearance / 100, 0); limitBar.scale.x = radius * 2 + 0.2;
@@ -133,18 +152,26 @@ function applyLookInfo() {
 function frameStage() {
 
   // Keep the camera fixed while the plant grows, so Grow-Ahead reads as growth
-  const key = `${state.plant.id}${state.size}${state.stand}`;
+  const key = `${state.plant.id}${state.size}${state.stand}${roomKind}`;
   if (key !== frameKey && !arMode) {
     frameKey = key;
     const maxH = D.heightAt(state.plant, state.size, 2) / 100 + (state.stand ? D.STAND.heightCm / 100 : 0);
     const h0 = D.heightAt(state.plant, state.size, 0) / 100 + (state.stand ? D.STAND.heightCm / 100 : 0);
     const frameH = lerp(h0, maxH, 0.35);
     const vh = viewer.getBoundingClientRect().height || 460;   // the pinned stage on phones is shorter: step back to fit
-    const dist = Math.max(0.9, frameH * 2.5 * Math.max(1, 480 / vh));
-    controls.target.set(0, frameH * 0.36, 0);
-    const az = THREE.MathUtils.degToRad(25), po = THREE.MathUtils.degToRad(78);
-    camera.position.set(dist * Math.sin(po) * Math.sin(az), frameH * 0.36 + dist * Math.cos(po), dist * Math.sin(po) * Math.cos(az));
-    controls.minDistance = dist * 0.5; controls.maxDistance = dist * 1.8;
+    const inRoom = roomOn();
+    // in a room step back far enough to take in the sofa or bed beside the plant, and look a little towards it
+    const r = viewer.getBoundingClientRect(), aspect = (r.width || 400) / (r.height || 460), tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    // room: wide enough for about 2 m (the plant and most of the sofa or bed), tall enough for the grown plant
+    const roomDist = Math.max(1.0 / (tv * aspect), (Math.max(1.1, maxH + 0.35)) / (2 * tv * 0.8));
+    const dist = inRoom ? roomDist : Math.max(0.9, frameH * 2.5 * Math.max(1, 480 / vh));
+    controls.target.set(inRoom ? 0.4 : 0, inRoom ? 0.05 + maxH * 0.24 : frameH * 0.36, 0);
+    controls.minAzimuthAngle = inRoom ? THREE.MathUtils.degToRad(-55) : -Infinity;
+    controls.maxAzimuthAngle = inRoom ? THREE.MathUtils.degToRad(70) : Infinity;
+    const az = THREE.MathUtils.degToRad(inRoom ? 12 : 25), po = THREE.MathUtils.degToRad(inRoom ? 75 : 78);
+    const tg = controls.target;
+    camera.position.set(tg.x + dist * Math.sin(po) * Math.sin(az), tg.y + dist * Math.cos(po), tg.z + dist * Math.sin(po) * Math.cos(az));
+    controls.minDistance = dist * 0.5; controls.maxDistance = dist * (inRoom ? 1.25 : 1.8);
     controls.update();
   }
 }
@@ -443,6 +470,7 @@ function buildDetail() {
   if (p.jackie) tags.push(['Jackie’s pick']);
   $('dTags').innerHTML = tags.map(([t, c]) => `<span class="pill ${c || ''}">${t}</span>`).join('');
 
+  roomChips();
   sizeChips($('sizes'), true);
   $('sizeMeta').innerHTML = `<b>${Math.round(D.heightAt(p, state.size, 0))} cm</b> tall with planter · ${p.water}`;
   planterSwatches($('planters'));
@@ -455,6 +483,10 @@ function buildDetail() {
   return v;
 }
 
+function roomChips() {
+  const host = $('roomPick'); host.innerHTML = '';
+  for (const [k, label] of R.ROOM_KINDS) host.append(chip(label, k === roomKind, () => { setRoom(k); roomChips(); }));
+}
 function sizeChips(host, withHeights) {
   host.innerHTML = '';
   D.SIZE_NAMES.forEach((n, i) => host.append(chip(n, i === state.size, () => { state.size = i; update(); }, withHeights ? `${state.plant.heights[i]} cm` : '')));
@@ -621,7 +653,10 @@ function route() {
   if (view === 'home') buildHome();
   if (view === 'cart') buildCart();
   if (view === 'space') buildQuiz();
-  if (view === 'plant') { frameKey = ''; update(); requestAnimationFrame(resize); }
+  if (view === 'plant') {
+    if (!roomKind || (roomKind !== 'none' && !roomHolder.children.length)) setRoom(roomKind || (state.quiz.room === 1 ? 'bedroom' : 'living'));
+    frameKey = ''; update(); requestAnimationFrame(resize);
+  }
   if (view === 'profile') buildProfile();
   openStore(view === 'store');
   scrollTo(0, 0); $('viewDetail').querySelector('.sheet').scrollTop = 0; $('detailBar').classList.remove('scrolled');
@@ -816,7 +851,7 @@ function enterAR(mode) {
   $('arSetupTab').hidden = mode === 'xr';         // nothing to set up when the phone tracks the room
   $('arSetupNote').textContent = 'Walk slowly and keep some floor in view: the camera follows the floor to keep the plant in place. Set how high you hold the phone so its size is right.';
   setPanel(false, 'plant');
-  anchor.visible = false; controls.enabled = false;
+  anchor.visible = false; controls.enabled = false; applyLookInfo();   // no room around the plant in AR
   document.body.style.overflow = 'hidden';
   buildArHud();
 }
