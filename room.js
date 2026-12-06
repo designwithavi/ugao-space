@@ -10,6 +10,38 @@ export const ROOM_KINDS = [['living', 'Living room'], ['bedroom', 'Bedroom'], ['
 export const WALL_Z = -0.75, WIN_X = -1.6;   // back wall, left (window) wall
 export const SUN_POS = new THREE.Vector3(-3.6, 2.5, 1.25);   // low afternoon sun through the window
 
+// ---------- the time of day: where the sun is, how warm it is, what the window shows ----------
+// The window faces the sun's path: it rises low on the back-left (morning), climbs, and sets low on the front-left.
+export const DAY = { from: 6, to: 21, start: 15 };
+const C = (h) => new THREE.Color(h);
+const SKY = [[5.5, C(0x1d2a44)], [6.3, C(0xffc9a8)], [8, C(0xfff0dc)], [12.5, C(0xeef4ff)], [16.5, C(0xfff0d8)], [18.4, C(0xffb27a)], [19.2, C(0x5a4a6a)], [20, C(0x1d2a44)], [22, C(0x1d2a44)]];
+function ramp(stops, t) {
+  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) { const [t0, a] = stops[i - 1], [t1, b] = stops[i]; return a.clone().lerp(b, (t - t0) / (t1 - t0)); }
+  return stops[stops.length - 1][1].clone();
+}
+export function timeLabel(t) {
+  const h = Math.floor(t), mm = Math.round((t - h) * 60), h12 = ((h + 11) % 12) + 1;
+  const part = t < 11 ? 'Morning' : t < 14 ? 'Midday' : t < 18 ? 'Afternoon' : t < 19.3 ? 'Sunset' : 'Night';
+  return `${h12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'} · ${part}`;
+}
+/** Light for an hour of the day (6 … 21). */
+export function lightAt(t) {
+  const f = (t - 6.2) / 13, up = f > 0 && f < 1 ? Math.sin(f * Math.PI) : 0;   // sun up 6:12 → 19:12
+  const el = THREE.MathUtils.degToRad(7 + 50 * up);
+  const z = THREE.MathUtils.lerp(-0.9, 2.6, Math.min(1, Math.max(0, f)));   // evening sun comes from the front-left and lands on the back wall
+  const sunPos = new THREE.Vector3(-3.6, Math.min(5, 3.6 * Math.tan(el)) + 0.4, z);
+  const strength = THREE.MathUtils.smoothstep(up, 0, 0.1);                 // fades in at sunrise, out at sunset
+  const sunColor = C(0xff7a30).lerp(C(0xfff4e6), THREE.MathUtils.smoothstep(up, 0.08, 0.55));
+  const night = 1 - THREE.MathUtils.smoothstep(up, 0, 0.12) * (f > 0 && f < 1 ? 1 : 0);
+  return {
+    sunPos, sunColor, sunI: 3.2 * strength,
+    hemiI: 0.05 + 0.55 * (1 - night) * (0.55 + 0.45 * up), hemiSky: C(0x5a6c96).lerp(C(0xffffff), 1 - night),
+    envI: 0.03 + 0.25 * (1 - night) * (0.5 + 0.5 * up), sky: ramp(SKY, t), night,
+  };
+}
+/** Show a time of day in the room: the window glows the colour of the sky and the lights come on after dark. */
+export function setRoomTime(room, t) { const L = lightAt(t); mats().sky.color.copy(L.sky); room?.userData.night?.(L.night); return L; }
+
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function tex(w, h, draw, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -151,7 +183,7 @@ function lamp(m) {
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.02, 24), m.brass); base.position.y = 0.01; g.add(base);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 10), m.brass); stem.position.y = 0.16; g.add(stem);
   const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.18, 32, 1, true), m.shade); sh.position.y = 0.36; g.add(sh);
-  const glow = new THREE.PointLight(0xffd29a, 0.6, 1.6, 2); glow.position.y = 0.33; g.add(glow);
+  const glow = new THREE.PointLight(0xffd29a, 0.6, 1.6, 2); glow.position.y = 0.33; g.add(glow); g.userData.light = glow;
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
@@ -201,6 +233,10 @@ export function buildRoom(kind) {
     const a = artFrame(m, 0.7, 0.5); a.position.set(b.position.x, 1.55, WALL_Z + 0.02); slide.add(a);
     room.userData.place = r => { slide.position.x = Math.max(0.12, r - 0.05); };
   }
+  // a warm ceiling light, off by day, that comes on as it gets dark
+  const ceilingLight = new THREE.PointLight(0xffd6a0, 0, 7, 1.6); ceilingLight.position.set(0.8, 2.6, 0.9); room.add(ceilingLight);
+  const lamps = []; room.traverse(o => { if (o.userData.light) lamps.push(o.userData.light); });
+  room.userData.night = n => { ceilingLight.intensity = 1.6 * n; for (const l of lamps) l.intensity = 0.6 + 2.4 * n; m.shade.emissiveIntensity = 0.35 + 1.4 * n; };
   room.traverse(o => { if (o.isMesh && o.material !== m.sky) o.receiveShadow = true; });
   return room;
 }

@@ -439,3 +439,19 @@ body.in-detail .app { padding-bottom: calc(24px + var(--safe-b)); }
 .mini { flex: none; width: 92px; text-align: center; text-decoration: none; font-size: 12px; color: var(--ink); }
 .mini img { width: 92px; height: 112px; object-fit: contain; border-radius: 16px; background: rgba(0,0,0,.15); border: 1px solid var(--edge); display: block; margin-bottom: 4px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 15px; }
+
+/* ---------- Plant page: care tag, save button and tags share one height and one look ---------- */
+.sheet-head { gap: 12px; }
+.sheet-head .icon-btn.heart { width: 40px; height: 40px; }
+.sheet-head .icon-btn.heart svg { width: 20px; height: 20px; }
+.soft-tag { height: 40px; padding: 0 16px 0 12px; font-size: 14px; line-height: 1; }
+.soft-tag svg { width: 18px; height: 18px; }
+#dTags { display: flex; flex-wrap: wrap; gap: 8px; }
+#dTags .pill { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; font-size: 13px; line-height: 1; white-space: nowrap; }
+
+/* ---------- Plant page: time of day in the room ---------- */
+.time-row { margin-top: 14px; }
+.time-row .grow-scale span:last-child em { color: var(--ink); }
+.time-row input[type=range] { margin-top: 6px; accent-color: #E8B865; }
+.time-ends { position: relative; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.time-ends span:nth-child(2) { position: absolute; left: 40%; transform: translateX(-50%); }   /* noon sits 6 of 15 hours along */

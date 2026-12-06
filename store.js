@@ -306,13 +306,13 @@ function priceTag(p) {
     const name = p.name.length > 18 ? p.name.slice(0, 17) + '…' : p.name; c.fillText(name, W / 2, 44);
     c.font = '600 34px Outfit, sans-serif'; c.fillStyle = '#2f6b3f'; c.fillText(D.rupees(p.price), W / 2, 88);
   }), transparent: true });
-  return new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.07), m);
+  return new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.0875), m);
 }
 
 /** The shed: 4.4 m square, a shelf wall on each side with signs, a pendant lamp; every product on a shelf. */
 export function buildShop() {
   const room = new THREE.Group(), items = [];
-  const R = 2.2, H = 3;
+  const R = 1.85, H = 3;
   const wallTex = planks('#8a6440', 'rgba(30,15,5,.55)'); wallTex.wrapS = THREE.RepeatWrapping; wallTex.repeat.set(3, 1);
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 });
   const floorTex = planks('#6e4a2c', 'rgba(20,10,4,.6)', 512, 512, false); floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(2, 2);
@@ -344,19 +344,20 @@ export function buildShop() {
     const back = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, H), wallMat); back.position.set(0, H / 2, -R); back.receiveShadow = true; wall.add(back);
     const sg = sign(title); sg.position.set(0, 2.35, -R + 0.05); wall.add(sg);
     for (const y of rows) {
-      const board = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.035, 0.34), shelfMat); board.position.set(0, y, -R + 0.17); board.castShadow = board.receiveShadow = true; wall.add(board);
-      for (const x of [-1.4, 0, 1.4]) { const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.26), shelfMat); br.position.set(x, y - 0.085, -R + 0.13); wall.add(br); }
+      const board = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.035, 0.34), shelfMat); board.position.set(0, y, -R + 0.17); board.castShadow = board.receiveShadow = true; wall.add(board);
+      for (const x of [-1.25, 0, 1.25]) { const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.26), shelfMat); br.position.set(x, y - 0.085, -R + 0.13); wall.add(br); }
     }
     // spread the products over the rows, front of the shelf, evenly (the lower rows take any extra)
     const R4 = rows.length, sizes = rows.map((_, r) => Math.floor(list.length / R4) + (r < list.length % R4 ? 1 : 0));
     list.forEach((p, i) => {
       let row = 0, col = i; while (col >= sizes[row]) col -= sizes[row++];
       const n = sizes[row];
-      const x = (col - (n - 1) / 2) * Math.min(0.7, 3 / n);
+      const x = (col - (n - 1) / 2) * Math.min(0.66, 2.7 / n);
       const obj = product(p);
       const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3());
-      const fit = Math.min(1.6, 0.42 / Math.max(size.x, size.y, size.z));   // small things are shown a bit bigger on the shelf
-      obj.scale.multiplyScalar(Math.max(1, fit * 0.85));
+      // every item fills its slot on the shelf: up to 31 cm tall and most of the gap to its neighbours
+      const gap = Math.min(0.66, 2.7 / n);
+      obj.scale.multiplyScalar(Math.min(0.31 / size.y, gap * 0.62 / Math.max(size.x, size.z), 3));
       obj.position.set(x, rows[row] + 0.0175, -R + 0.19);
       obj.rotation.y = (p.id.length % 3 - 1) * 0.3;
       const pivot = new THREE.Group(); pivot.add(obj); wall.add(pivot);

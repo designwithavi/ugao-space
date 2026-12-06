@@ -33,7 +33,7 @@ try { const ph = +localStorage.getItem('ugao.phoneH'); if (ph === 1 || ph === 1.
 })();
 function writeUrl() {
   const u = new URLSearchParams({ plant: state.plant.id, size: state.size, planter: state.planter.id, stand: state.stand ? 1 : 0 });
-  history.replaceState(null, '', `${location.pathname}?${u}${location.hash}`);
+  history.replaceState(history.state, '', `${location.pathname}?${u}${location.hash}`);   // keep our page depth
   renderQr();
 }
 
@@ -64,6 +64,7 @@ const roomHolder = new THREE.Group(); scene.add(roomHolder);
 const rooms = {};
 let roomKind = (() => { try { const k = localStorage.getItem('ugao.roomView'); if (R.ROOM_KINDS.some(r => r[0] === k)) return k; } catch { /* private mode */ } return null; })();
 const roomOn = () => roomKind !== 'none' && !arMode;
+let roomTime = R.DAY.start;
 function setRoom(kind) {
   roomKind = kind; try { localStorage.setItem('ugao.roomView', kind); } catch { /* private mode */ }
   roomHolder.clear();
@@ -139,8 +140,14 @@ function applyLookInfo() {
   roomHolder.visible = inRoom; ground.visible = !inRoom;
   if (inRoom) rooms[roomKind]?.userData.place(radius);
   // in a room the sun comes low through the window on the left; on the plain stage it stays high and to the right
-  if (inRoom) sun.position.copy(R.SUN_POS); else sun.position.set(1.1, 3, 1.5);
-  sun.intensity = inRoom ? 2.6 : 2.3; hemi.intensity = inRoom ? 0.6 : 1.3; scene.environmentIntensity = inRoom ? 0.28 : 0.55;
+  if (inRoom) {   // the room follows the time of day picked on the slider
+    const L = R.setRoomTime(rooms[roomKind], roomTime);
+    sun.position.copy(L.sunPos); sun.color.copy(L.sunColor); sun.intensity = L.sunI;
+    hemi.intensity = L.hemiI; hemi.color.copy(L.hemiSky); scene.environmentIntensity = L.envI;
+  } else {
+    sun.position.set(1.1, 3, 1.5); sun.color.set(0xfff4e0); sun.intensity = 2.3;
+    hemi.intensity = 1.3; hemi.color.set(0xffffff); scene.environmentIntensity = 0.55;
+  }
   const e = inRoom ? 3.4 : Math.max(0.8, total * 0.75, radius * 1.6);
   sc.left = sc.bottom = -e; sc.right = sc.top = e; sc.near = 0.1; sc.far = inRoom ? 12 : 4 + total * 2; sc.updateProjectionMatrix();
   const showLimit = state.quiz.clearance < 250 && state.years > 0;
@@ -486,7 +493,11 @@ function buildDetail() {
 function roomChips() {
   const host = $('roomPick'); host.innerHTML = '';
   for (const [k, label] of R.ROOM_KINDS) host.append(chip(label, k === roomKind, () => { setRoom(k); roomChips(); }));
+  $('timeRow').hidden = roomKind === 'none';
+  $('roomTime').value = roomTime; $('timeLabel').textContent = R.timeLabel(roomTime);
 }
+$('roomTime').min = R.DAY.from; $('roomTime').max = R.DAY.to;
+$('roomTime').addEventListener('input', e => { roomTime = +e.target.value; $('timeLabel').textContent = R.timeLabel(roomTime); applyLookInfo(); });
 function sizeChips(host, withHeights) {
   host.innerHTML = '';
   D.SIZE_NAMES.forEach((n, i) => host.append(chip(n, i === state.size, () => { state.size = i; update(); }, withHeights ? `${state.plant.heights[i]} cm` : '')));
@@ -639,6 +650,7 @@ $('checkoutBtn').onclick = () => toast('Prototype: checkout is not connected to 
 let view = 'home';
 function route() {
   const h = location.hash.replace('#', '');
+  if (lastView) scrollMemo[lastView + (lastView === 'home' && showSaved ? '-saved' : '')] = scrollY;
   view = ['plant', 'space', 'cart', 'store', 'profile'].includes(h) ? h : 'home';
   showSaved = h === 'saved';
   $('viewHome').hidden = view !== 'home';
@@ -659,11 +671,32 @@ function route() {
   }
   if (view === 'profile') buildProfile();
   openStore(view === 'store');
-  scrollTo(0, 0); $('viewDetail').querySelector('.sheet').scrollTop = 0; $('detailBar').classList.remove('scrolled');
+  $('viewDetail').querySelector('.sheet').scrollTop = 0; $('detailBar').classList.remove('scrolled');
+  const key = view + (view === 'home' && showSaved ? '-saved' : '');
+  const back = view !== 'plant' && lastView === 'plant' || lastView === 'cart';   // returning to a list: keep its place
+  lastView = view;
+  scrollTo(0, back ? scrollMemo[key] || 0 : 0);
+  if (back) { const y = scrollMemo[key] || 0; requestAnimationFrame(() => scrollTo(0, y)); setTimeout(() => scrollTo(0, y), 120); }   // after the cards have laid out
 }
-addEventListener('hashchange', route);
-// "Back" in a view opened straight from a link has nowhere to go back to: go home instead
-let navCount = 0; addEventListener('hashchange', () => navCount++);
+// Every page of the site we push gets a depth in history.state, so Back knows whether there is a page of ours
+// behind it (go back to it) or not (the page was opened from a link: go home instead of leaving the site).
+// Lists also remember where you had scrolled, so coming back lands you where you were.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // we put lists back where they were ourselves
+let depth = history.state?.d ?? 0;
+if (history.state?.d == null) history.replaceState({ ...history.state, d: 0 }, '');
+const scrollMemo = {};
+let lastView = null;
+// Back from a plant page changes the query string as well as the hash, and then browsers send popstate but not
+// always hashchange: listen to both, and route once per real change of page.
+let routedHash = location.hash;
+function onNav() {
+  if (history.state?.d == null) { depth += 1; history.replaceState({ ...history.state, d: depth }, ''); }
+  else depth = history.state.d;
+  if (location.hash === routedHash) return;
+  routedHash = location.hash; route();
+}
+addEventListener('hashchange', onNav);
+addEventListener('popstate', onNav);
 // Plant page: the back button stays on screen; once the 3D view scrolls away the plant's name joins it
 const sheetEl = $('viewDetail').querySelector('.sheet');
 function barState() {
@@ -673,7 +706,7 @@ function barState() {
 }
 addEventListener('scroll', barState, { passive: true });
 sheetEl.addEventListener('scroll', barState, { passive: true });
-document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (navCount > 0) history.back(); else location.hash = ''; });
+document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (depth > 0) history.back(); else location.hash = ''; });
 
 function buildArHud() {
   $('arPlantImg').src = thumbs[state.plant.id] || '';
@@ -1195,7 +1228,7 @@ function buildShopView() {
   const sc = new THREE.Scene(); sc.background = new THREE.Color(0x2a1a0e);
   sc.environment = scene.environment; sc.environmentIntensity = 0.35;
   const { room, items } = S.buildShop(); sc.add(room);
-  const cam = new THREE.PerspectiveCamera(coarse ? 72 : 62, 1, 0.02, 30); cam.position.set(0, 1.42, 0);
+  const cam = new THREE.PerspectiveCamera(coarse ? 64 : 56, 1, 0.02, 30); cam.position.set(0, 1.42, 0);
   shop = { r, scene: sc, cam, items, held: null, anim: null, last: 0 };
   new ResizeObserver(sizeShop).observe(host);
   // drag to look (also adds to the phone's own turning)
