@@ -407,7 +407,7 @@ function buildBadges() {
 function buildDetail() {
   const p = state.plant;
   $('careTag').innerHTML = `${ICON.hand}${CARE_TAG[p.care]}`;
-  $('dName').textContent = p.name;
+  $('dName').textContent = p.name; $('barTitle').textContent = p.name;
   $('dLatin').textContent = p.latin;
   $('dPrice').textContent = D.rupees(p.prices[state.size]);
   $('detailHeart').setAttribute('aria-pressed', saved.has(p.id));
@@ -580,6 +580,12 @@ function route() {
 addEventListener('hashchange', route);
 // "Back" in a view opened straight from a link has nowhere to go back to: go home instead
 let navCount = 0; addEventListener('hashchange', () => navCount++);
+// Plant page: the back button stays on screen; once the 3D view scrolls away the plant's name joins it
+addEventListener('scroll', () => {
+  if (view !== 'plant') return;
+  const past = $('viewer').getBoundingClientRect().bottom < 90;
+  $('detailBar').classList.toggle('scrolled', past);
+}, { passive: true });
 document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (navCount > 0) history.back(); else location.hash = ''; });
 
 function buildArHud() {
@@ -607,6 +613,7 @@ function update() {
     buildDetail(); buildArHud();
     writeUrl();
     refreshModel();
+    scheduleQuickLook();
   }
   if (view === 'home') buildHome();
   if (view === 'space') buildQuiz();
@@ -618,6 +625,7 @@ let growPending = false;
 function setYears(y) {
   state.years = y; buildGrow(); buildBadges();
   $('arPlantMeta').textContent = `Size ${D.SIZE_NAMES[state.size]} · ${growText().h} cm`;
+  scheduleQuickLook();
   if (!growPending) { growPending = true; requestAnimationFrame(() => { growPending = false; growNow(); }); }
 }
 for (const id of ['years', 'arYears']) $(id).addEventListener('input', e => setYears(+e.target.value));
@@ -664,8 +672,66 @@ let placed = false, placedAt = 0;
 const arCam = new THREE.PerspectiveCamera(60, 1, 0.01, 50);
 let stream = null, orient = null, xrSession = null, hitSource = null;
 
+// iPhone / iPad: Apple's own AR viewer (ARKit) — it finds the floor, keeps the plant in place and lets you walk
+// around it. The look is exported in the background whenever it changes, so the tap opens it straight away.
+const quickLook = isIOS && !!document.createElement('a').relList?.supports?.('ar');
+let qlUrl = null, qlKey = '', qlJob = null, qlTimer = 0;
+const lookKey = () => `${state.plant.id}|${state.size}|${state.planter.id}|${state.stand}|${state.years.toFixed(2)}`;
+function prepareQuickLook() {
+  const key = lookKey();
+  if (key === qlKey && (qlUrl || qlJob)) return qlJob || Promise.resolve(qlUrl);
+  qlKey = key;
+  const { root } = buildLook(state);
+  addBackFaces(root);
+  const job = qlJob = new USDZExporter().parseAsync(root, { quickLookCompatible: true }).then(usdz => {
+    if (qlKey !== key) return null;                  // the look changed while this was being made
+    if (qlUrl) URL.revokeObjectURL(qlUrl);
+    qlUrl = URL.createObjectURL(new Blob([usdz], { type: 'model/vnd.usdz+zip' }));
+    return qlUrl;
+  }).finally(() => { if (qlJob === job) qlJob = null; });
+  return job;
+}
+// Apple's format has no double-sided materials: give leaves a mirrored back face so they don't vanish from behind
+const flipped = new WeakMap();
+function addBackFaces(root) {
+  const add = [], single = new Map();
+  root.traverseVisible(o => { if (o.isMesh && o.material.side === THREE.DoubleSide) add.push(o); });
+  for (const o of add) {
+    let g = flipped.get(o.geometry);
+    if (!g) {
+      g = o.geometry.clone();
+      const idx = g.index.array;
+      for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 2]; idx[i + 2] = t; }
+      const n = g.attributes.normal.array; for (let i = 0; i < n.length; i++) n[i] = -n[i];
+      flipped.set(o.geometry, g);
+    }
+    let m = single.get(o.material);
+    if (!m) { m = o.material.clone(); m.side = THREE.FrontSide; single.set(o.material, m); }
+    o.material = m;
+    const back = new THREE.Mesh(g, m); back.name = o.name + '_back';
+    o.add(back);
+  }
+}
+function scheduleQuickLook() {
+  if (!quickLook || view !== 'plant') return;
+  clearTimeout(qlTimer); qlTimer = setTimeout(prepareQuickLook, 500);
+}
+function openQuickLook(url) {
+  const a = document.createElement('a');
+  a.rel = 'ar'; a.href = url; a.append(document.createElement('img'));
+  a.click();
+}
+async function startQuickLook() {
+  if (qlUrl && qlKey === lookKey()) return openQuickLook(qlUrl);
+  const btn = $('arBtn'); btn.disabled = true; btn.classList.add('busy');
+  try { const url = await prepareQuickLook() || await prepareQuickLook(); if (url) openQuickLook(url); }
+  catch { toast('The AR view could not open. Try again.'); }
+  finally { btn.disabled = false; btn.classList.remove('busy'); }
+}
+
 $('arBtn').onclick = () => {
-  if (xrSupported) startXR();
+  if (quickLook) startQuickLook();
+  else if (xrSupported) startXR();
   else if (canCamera) startCamera();
   else toast('Open this page on a phone or tablet to see the plant in your room.');
 };
@@ -891,15 +957,7 @@ $('arShot').onclick = () => {
 };
 
 // Optional on iPhone: hand the same look to Apple's AR viewer (it tracks walking around)
-$('arQuickLook').onclick = async e => {
-  e.preventDefault();
-  const { root } = buildLook(state);
-  const usdz = await new USDZExporter().parseAsync(root);
-  const a = document.createElement('a');
-  a.rel = 'ar'; a.href = URL.createObjectURL(new Blob([usdz], { type: 'model/vnd.usdz+zip' }));
-  a.append(document.createElement('img'));
-  a.click();
-};
+$('arQuickLook').onclick = e => { e.preventDefault(); exitAR(); startQuickLook(); };
 
 // =====================================================================
 //  Render loop

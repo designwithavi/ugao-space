@@ -47,11 +47,15 @@
 
     <!-- ===== Plant detail ===== -->
     <section class="view detail" id="viewDetail" aria-label="Plant" hidden>
-      <div class="stage">
-        <div class="viewer" id="viewer"></div>
-        <button class="icon-btn back" type="button" data-back aria-label="Back">
+      <!-- stays on screen while the page scrolls -->
+      <header class="detail-bar" id="detailBar">
+        <button class="icon-btn back" type="button" data-back aria-label="Back to plants">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
         </button>
+        <span class="bar-title lg" id="barTitle" aria-hidden="true"></span>
+      </header>
+      <div class="stage">
+        <div class="viewer" id="viewer"></div>
         <div class="badges" id="badges"></div>
         <span class="tag3d" id="heightTag">60 cm</span>
         <span class="tag3d limit" id="limitTag" hidden></span>
