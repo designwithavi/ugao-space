@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#22301F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="description" content="See a plant in your own room at true scale with your phone camera, check if it will live there, style the planter and buy the look.">
+  <title>UGAO SPACE · See it in your room</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="eyebrow">Pehle dekho, phir ugaao</span>
+      <h1>UGAO SPACE</h1>
+    </div>
+    <span class="concept">Concept prototype</span>
+  </header>
+
+  <main class="layout">
+    <!-- Live 3D stage. "View in your space" opens the camera inside this page (no separate app). -->
+    <section class="stage" aria-label="Plant preview">
+      <div class="viewer" id="viewer"></div>
+      <span class="tag3d" id="heightTag">60 cm</span>
+      <span class="tag3d limit" id="limitTag" hidden></span>
+      <button class="ar-btn" id="arBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 2.3 6.6 3.7L12 11.7 5.4 8 12 4.3ZM5 9.7l6 3.4v6.6l-6-3.3V9.7Zm8 10v-6.6l6-3.4v6.7l-6 3.3Z"/></svg>
+        View in your space
+      </button>
+      <p class="ar-note" id="arNote" hidden>Camera view needs a phone or tablet browser with camera access (Safari on iPhone/iPad, Chrome on Android).</p>
+      <div class="verdict-chip" id="verdictChip"><i></i><span>Happy here!</span></div>
+
+      <div class="open-on-phone" id="openOnPhone" hidden>
+        <div id="qr" class="qr" aria-hidden="true"></div>
+        <div>
+          <strong>Open on your phone or tablet</strong>
+          <p>Scan to place this plant in your room through the camera, at its real size.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Choose and check">
+      <article class="card">
+        <h2><span class="num">1</span>Pick a plant</h2>
+        <div class="plants" id="plants" role="list"></div>
+      </article>
+
+      <article class="card">
+        <h2><span class="num">2</span>Size</h2>
+        <div class="chips" id="sizes"></div>
+        <p class="meta" id="sizeMeta"></p>
+      </article>
+
+      <article class="card">
+        <h2><span class="num">3</span>Style the planter</h2>
+        <div class="swatches" id="planters"></div>
+        <p class="meta" id="planterMeta"></p>
+        <label class="toggle"><input type="checkbox" id="stand"><span></span>Add teak stand · +25 cm · <b>₹799</b></label>
+      </article>
+
+      <article class="card">
+        <h2><span class="num">4</span>Grow-Ahead</h2>
+        <div class="grow-scale"><span><b>Today</b><em id="g0"></em></span><span><b>6 months</b><em id="g1"></em></span><span><b>2 years</b><em id="g2"></em></span></div>
+        <input type="range" id="years" min="0" max="2" step="0.05" value="0" aria-label="Years from now">
+        <p class="meta" id="growMeta"></p>
+      </article>
+
+      <article class="card">
+        <h2><span class="num">5</span>Jagah Check <small>Will it live here?</small></h2>
+        <div class="quiz" id="quiz"></div>
+        <div class="verdict" id="verdict"></div>
+      </article>
+
+      <article class="card buy">
+        <h2><span class="num">6</span>Buy the look</h2>
+        <div class="lines" id="lines"></div>
+        <div class="actions">
+          <button class="btn primary" id="cartBtn">Add all to cart</button>
+          <button class="btn ghost" id="saveBtn">Save this look</button>
+        </div>
+      </article>
+      <p class="foot">Student concept for Ugaoo · sizes are shown at real scale in AR · prices are illustrative.</p>
+    </section>
+  </main>
+
+  <!-- In-page AR: the camera feed with the plant at true size, and the same controls in a bottom sheet -->
+  <div class="ar" id="ar" hidden>
+    <video id="arVideo" playsinline muted autoplay></video>
+    <div class="ar-canvas" id="arCanvasHost"></div>
+    <div class="ar-touch" id="arTouch" aria-hidden="true"></div>
+    <span class="tag3d" id="arHeightTag"></span>
+    <span class="tag3d limit" id="arLimitTag" hidden></span>
+    <div class="ar-top">
+      <button class="ar-icon" id="arClose" type="button" aria-label="Close camera view">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6 6.4 5Z"/></svg>
+      </button>
+      <div class="verdict-chip" id="arVerdict"><i></i><span>Happy here!</span></div>
+    </div>
+    <p class="ar-hint" id="arHint" role="status">Point your camera at the floor</p>
+    <section class="ar-sheet" id="arSheet" aria-label="Change the plant">
+      <button class="ar-grip" id="arGrip" type="button" aria-expanded="true" aria-label="Hide controls"><span></span></button>
+      <div class="ar-body">
+        <div class="ar-plants" id="arPlants" role="list"></div>
+        <div class="ar-row"><div class="chips" id="arSizes"></div>
+          <label class="toggle"><input type="checkbox" id="arStand"><span></span>Stand</label></div>
+        <div class="swatches" id="arPlanters"></div>
+        <div class="ar-grow"><p class="meta" id="arGrowLabel"></p>
+          <input type="range" id="arYears" min="0" max="2" step="0.05" value="0" aria-label="Years from now"></div>
+        <div class="ar-row" id="arHeightRow"><span class="ar-label">Phone held</span><div class="chips" id="arHeights"></div></div>
+        <div class="actions">
+          <button class="btn ghost" id="arMove" type="button">Move plant</button>
+          <button class="btn primary" id="arShot" type="button">Take photo</button>
+        </div>
+        <a class="ar-link" id="arQuickLook" rel="ar" href="#" hidden>Plant drifting? Open Apple's AR viewer instead</a>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
