@@ -891,9 +891,12 @@ function renderCameraView() {
 }
 
 // Field of view of the phone's main camera (~67° across the long side), as shown with object-fit: cover
+let appliedFov = 1;
 function cameraFov() {
   const vw = video.videoWidth || 1920, vh = video.videoHeight || 1080, { w, h } = arSize();
-  const f = (Math.max(vw, vh) / 2) / Math.tan(THREE.MathUtils.degToRad(67 / 2));
+  // 67° is a first guess; the tracker measures this phone's real lens as you turn it (fovScale)
+  const f = (Math.max(vw, vh) / 2) / Math.tan(THREE.MathUtils.degToRad(67 / 2)) * (tracker.ok ? tracker.fovScale : 1);
+  appliedFov = tracker.ok ? tracker.fovScale : 1;
   const s = Math.max(w / vw, h / vh);
   return THREE.MathUtils.radToDeg(2 * Math.atan((h / 2) / (f * s)));
 }
@@ -921,9 +924,10 @@ function cameraFrame() {
   const newFrame = video.currentTime !== lastFrameTime || now - lastTrackT > 40;
   if (newFrame && tracker.ok && orient && video.readyState >= 2) {
     lastFrameTime = video.currentTime; lastTrackT = now;
-    tracker.update(video, arCam.quaternion, state.phoneHeight, turning);
+    tracker.update(video, qTarget, state.phoneHeight, turning);   // raw sensor orientation for this frame (not the smoothed one)
   }
   if (tracker.ok) arCam.position.set(tracker.pos.x, state.phoneHeight, tracker.pos.z);
+  if (tracker.ok && Math.abs(tracker.fovScale - appliedFov) > 0.004) { arCam.fov = cameraFov(); arCam.updateProjectionMatrix(); }
   trackLowSince = tracker.ok && orient && tracker.quality < 0.3 ? (trackLowSince || now) : 0;
   arCam.updateMatrixWorld();
   ray.setFromCamera(aimNdc(), arCam);
@@ -951,6 +955,7 @@ function followReticle(cam) {
   anchor.visible = placed || floorHit;
   const text = !floorHit && !placed
     ? (arMode === 'camera' && !orient ? 'Hold your phone still, tilted towards the floor' : 'Point at the floor and move your phone slowly')
+    : !placed && arMode === 'camera' && tracker.ok && !tracker.calibrated ? 'Turn your phone slowly left and right over the floor'
     : !placed ? 'Tap the screen to place the plant'
     : performance.now() - placedAt < 4000 ? 'Drag sideways to turn it · walk around it slowly'
     : trackLowSince && performance.now() - trackLowSince > 1500 ? 'Keep some floor in view so the plant can stay put' : '';

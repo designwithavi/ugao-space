@@ -32,10 +32,14 @@ export class FloorTracker {
     this.pyrPrev = this.pyrA; this.pyrCur = this.pyrB;
     this.prevXY = new Float32Array(MAX_PTS * 2); this.curXY = new Float32Array(MAX_PTS * 2);
     this.status = new Uint8Array(MAX_PTS);
+    // where (and with which phone orientation / position) each point was first seen, for measuring the lens
+    this.oXY = new Float32Array(MAX_PTS * 2); this.oQ = new Float32Array(MAX_PTS * 4); this.oP = new Float32Array(MAX_PTS * 2);
     this.corners = []; for (let i = 0; i < w * h; i++) this.corners.push(new J.keypoint_t(0, 0, 0, 0));
     J.fast_corners.set_threshold(16);
     // camera focal length in processing pixels: phone main camera ≈ 67° across the long side
-    this.f = (Math.max(w, h) / 2) / Math.tan(THREE.MathUtils.degToRad(67 / 2));
+    // (a first guess: the real lens is measured while you turn the phone, see calibrate())
+    this.f0 = this.f = (Math.max(w, h) / 2) / Math.tan(THREE.MathUtils.degToRad(67 / 2));
+    this.fEst = []; this.calibrated = false;
     this.prevQ = new THREE.Quaternion();
     this.n = 0; this.first = true;
     this.pos.set(0, height, 0); this.quality = 0;
@@ -60,6 +64,7 @@ export class FloorTracker {
 
     if (!this.first && this.n > 0) {
       J.optical_flow_lk.track(prev, cur, this.prevXY, this.curXY, this.n, 17, 24, this.status, 0.01, 0.0008);
+      if (!this.calibrated) this.calibrate(q);       // measure the lens first (while you turn), then lock it
       // A: each floor point in the room, seen from where the phone was. B: the same point relative to where the
       // phone is now (it is somewhere we don't know yet). A = turn(B) + position, solved over all points; the small
       // turn soaks up the motion sensors being a few milliseconds off the camera frame.
@@ -85,32 +90,92 @@ export class FloorTracker {
         ok = res.map((r, k) => r < lim ? k : -1).filter(k => k >= 0);
         if (ok.length >= 10) fit = solve2D(ax, az, bx, bz, ok);
         this.quality = ok.length / ax.length;
-        if (ok.length >= 10 && this.quality > 0.45 && turning < 2.2 && Math.abs(fit.a) < 0.06) {
+        // walking is only measured once the lens is known; before that a turn would read as a step
+        if (this.calibrated && ok.length >= 10 && this.quality > 0.45 && turning < 2.2 && Math.abs(fit.a) < 0.06) {
           const dx = fit.x - this.pos.x, dz = fit.z - this.pos.z, d = Math.hypot(dx, dz);
           const s = d > 0.12 ? 0.12 / d : 1;                       // no teleporting: at most 12 cm per frame
           this.pos.x += dx * s; this.pos.z += dz * s;
         }
       }
-      if (ax.length >= 10) {
-        // keep only points that agree (others are on furniture, shadows that move, or lost)
-        const okSet = new Set(ok.map(k => keep[k]));
-        let m = 0;
-        for (let i = 0; i < this.n; i++) if (okSet.has(i)) { this.prevXY[m * 2] = this.curXY[i * 2]; this.prevXY[m * 2 + 1] = this.curXY[i * 2 + 1]; m++; }
-        this.n = m;
-      } else {
-        this.quality = 0;
-        let m = 0;
-        for (const i of keep) { this.prevXY[m * 2] = this.curXY[i * 2]; this.prevXY[m * 2 + 1] = this.curXY[i * 2 + 1]; m++; }
-        this.n = m;
-      }
+      if (ax.length < 10) this.quality = 0;
+      // keep only points that agree (others are on furniture, shadows that move, or lost). Until the lens is
+      // measured nothing agrees well, so then keep every floor point (they are needed to measure it).
+      this.compact(this.calibrated && ax.length >= 10 ? ok.map(k => keep[k]).sort((a, b) => a - b) : keep);
     }
 
+    if (!this.calibrated) this.dropStale(q);           // fresh points keep the lens measurement going
     if (this.n < MIN_PTS) this.addPoints(q, height);
     this.points = this.n;
     this.prevQ.copy(q);
     this.pyrPrev = cur; this.pyrCur = prev;
     this.first = false;
   }
+
+  dropStale(q) {
+    let m = 0;
+    for (let i = 0; i < this.n; i++) {
+      _q2.set(this.oQ[i * 4], this.oQ[i * 4 + 1], this.oQ[i * 4 + 2], this.oQ[i * 4 + 3]);
+      const stale = _q2.angleTo(q) > 0.45 || Math.hypot(this.pos.x - this.oP[i * 2], this.pos.z - this.oP[i * 2 + 1]) > 0.05;
+      if (stale) continue;
+      this.prevXY[m * 2] = this.prevXY[i * 2]; this.prevXY[m * 2 + 1] = this.prevXY[i * 2 + 1];
+      this.oXY[m * 2] = this.oXY[i * 2]; this.oXY[m * 2 + 1] = this.oXY[i * 2 + 1];
+      this.oP[m * 2] = this.oP[i * 2]; this.oP[m * 2 + 1] = this.oP[i * 2 + 1];
+      for (let k = 0; k < 4; k++) this.oQ[m * 4 + k] = this.oQ[i * 4 + k];
+      m++;
+    }
+    this.n = m;
+  }
+
+  compact(list) {
+    let m = 0;
+    for (const i of list) {
+      this.prevXY[m * 2] = this.curXY[i * 2]; this.prevXY[m * 2 + 1] = this.curXY[i * 2 + 1];
+      this.oXY[m * 2] = this.oXY[i * 2]; this.oXY[m * 2 + 1] = this.oXY[i * 2 + 1];
+      this.oP[m * 2] = this.oP[i * 2]; this.oP[m * 2 + 1] = this.oP[i * 2 + 1];
+      for (let k = 0; k < 4; k++) this.oQ[m * 4 + k] = this.oQ[i * 4 + k];
+      m++;
+    }
+    this.n = m;
+  }
+
+  // Measure the camera lens. Phones differ and a web page can't ask, but when the phone turns, the picture
+  // slides by (focal length × angle turned): compare how far the floor moved with how far the motion sensor says
+  // the phone turned, and keep the focal length that explains it best. Wrong focal length = turning and tilting
+  // look like walking (the plant shrinks as you walk up to it, slides when you tilt).
+  // Each point is compared with where it was first seen, a few degrees of turning ago (one frame is too little).
+  calibrate(q) {
+    const inv = _q.copy(q).invert(), { w, h } = this, idx = [], oq = [];
+    for (let i = 0; i < this.n; i++) {
+      if (!this.status[i]) continue;
+      const qo = new THREE.Quaternion(this.oQ[i * 4], this.oQ[i * 4 + 1], this.oQ[i * 4 + 2], this.oQ[i * 4 + 3]);
+      const ang = qo.angleTo(q);
+      if (ang < 0.05 || ang > 0.5) continue;                       // a clear turn, still overlapping
+      if (Math.hypot(this.pos.x - this.oP[i * 2], this.pos.z - this.oP[i * 2 + 1]) > 0.05) continue; // turned, not walked
+      idx.push(i); oq[i] = qo;
+    }
+    if (idx.length < 20) return;
+    let bestS = 1, bestE = Infinity;
+    for (let s = 0.6; s <= 1.61; s += 0.02) {
+      const f = this.f0 * s, errs = [];
+      for (const i of idx) {
+        const v = _c.set((this.oXY[i * 2] - w / 2) / f, -(this.oXY[i * 2 + 1] - h / 2) / f, -1).applyQuaternion(oq[i]).applyQuaternion(inv);
+        if (v.z > -0.05) continue;
+        const px = w / 2 + f * v.x / -v.z, py = h / 2 - f * v.y / -v.z;
+        errs.push(Math.hypot(px - this.curXY[i * 2], py - this.curXY[i * 2 + 1]));
+      }
+      if (errs.length < 15) continue;
+      const e = median(errs);
+      if (e < bestE) { bestE = e; bestS = s; }
+    }
+    if (bestS <= 0.6 || bestS >= 1.6) return;                      // at the edge of the search: not trustworthy
+    this.fEst.push(bestS);
+    const sorted = [...this.fEst].sort((a, b) => a - b), n = sorted.length;
+    if (n >= 3) this.f = this.f0 * median(this.fEst);
+    // done when the measurements agree (or there are plenty of them)
+    const spread = n >= 4 ? sorted[Math.floor(n * 0.75)] - sorted[Math.floor(n * 0.25)] : 1;
+    this.calibrated = (n >= 12 && spread < 0.07) || n >= 40;
+  }
+  get fovScale() { return this.f / this.f0; }
 
   // Find fresh corners on the floor, spread out, away from points already followed
   addPoints(q, height) {
@@ -126,12 +191,16 @@ export class FloorTracker {
       const r = this.ray(c.x, c.y, q, _a);
       if (r.y > -0.2 || height / -r.y > 5) continue;
       taken.add(key);
-      this.prevXY[this.n * 2] = c.x; this.prevXY[this.n * 2 + 1] = c.y; this.n++;
+      const n = this.n;
+      this.prevXY[n * 2] = this.oXY[n * 2] = c.x; this.prevXY[n * 2 + 1] = this.oXY[n * 2 + 1] = c.y;
+      this.oQ[n * 4] = q.x; this.oQ[n * 4 + 1] = q.y; this.oQ[n * 4 + 2] = q.z; this.oQ[n * 4 + 3] = q.w;
+      this.oP[n * 2] = this.pos.x; this.oP[n * 2 + 1] = this.pos.z;
+      this.n++;
     }
   }
 }
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 // Best turn (about the phone) and position so that A ≈ turn(B) + position, over points `idx` (or all)
 function solve2D(ax, az, bx, bz, idx) {
   const ks = idx || ax.map((_, k) => k), n = ks.length;
