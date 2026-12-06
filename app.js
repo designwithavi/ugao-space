@@ -17,13 +17,13 @@ const $ = id => document.getElementById(id);
 
 // ---------- State (kept in the URL so a look can be shared) ----------
 const state = {
-  plant: D.PLANTS[0], size: 1, planter: D.PLANTERS[1], stand: false, years: 0,
+  plant: D.PLANTS[0], size: 1, planter: D.PLANTERS.find(x => x.id === D.PLANTS[0].pot), stand: false, years: 0,
   quiz: { room: 0, light: 'bright', care: 1, pets: false, clearance: 160 },
   phoneHeight: 1.4,
 };
 (function readUrl() {
   const u = new URLSearchParams(location.search);
-  const p = D.PLANTS.find(x => x.id === u.get('plant')); if (p) state.plant = p;
+  const p = D.PLANTS.find(x => x.id === u.get('plant')); if (p) { state.plant = p; state.planter = D.PLANTERS.find(x => x.id === p.pot); }
   const pl = D.PLANTERS.find(x => x.id === u.get('planter')); if (pl) state.planter = pl;
   const s = +u.get('size'); if (u.has('size') && s >= 0 && s <= 3) state.size = s;
   if (u.get('stand') === '1') state.stand = true;
@@ -224,26 +224,51 @@ function resize() {
 new ResizeObserver(resize).observe(viewer);
 addEventListener('resize', resize);
 
-// ---------- Thumbnails (rendered once from the same models, transparent) ----------
+// ---------- Thumbnails: each plant in its own planter on a green pedestal (rendered once, transparent) ----------
 const thumbs = {};
+const heroPot = p => D.PLANTERS.find(x => x.id === p.pot) || D.PLANTERS[0];
 function renderThumbs() {
-  const size = 360;
+  const W = 420, H = 520;
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  r.setSize(size, size * 1.1); r.setPixelRatio(1); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.setSize(W, H); r.setPixelRatio(1); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
   const sc = new THREE.Scene();
-  sc.environment = scene.environment; sc.environmentIntensity = 0.5;
-  sc.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.8));
-  const l = new THREE.DirectionalLight(0xffffff, 2.4); l.position.set(1, 2.2, 1.8); sc.add(l);
-  const cam = new THREE.PerspectiveCamera(28, 1 / 1.1, 0.01, 20);
-  const pot = D.PLANTERS.find(p => p.id === 'white-matte');
+  sc.environment = scene.environment; sc.environmentIntensity = 0.6;
+  sc.add(new THREE.HemisphereLight(0xf2fff0, 0x3c5a43, 2.0));
+  const key = new THREE.DirectionalLight(0xfff3df, 2.8); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6; key.shadow.bias = -0.0004;
+  sc.add(key, key.target);
+  const rim = new THREE.DirectionalLight(0xbfe8c4, 1.4); sc.add(rim);
+  const pedMat = new THREE.MeshPhysicalMaterial({ color: 0x2d5f3e, roughness: 0.55, clearcoat: 0.4, clearcoatRoughness: 0.5 });
+  const cam = new THREE.PerspectiveCamera(24, W / H, 0.01, 40);
   for (const plant of D.PLANTS) {
-    const { root, total } = buildLook({ plant, size: 1, planter: pot, stand: false, years: 0 });
-    sc.add(root);
-    const dist = total * 2.45;
-    cam.position.set(dist * 0.36, total * 0.58, dist * 0.93); cam.lookAt(0, total * 0.5, 0);
+    const { root, total, radius } = buildLook({ plant, size: 1, planter: heroPot(plant), stand: false, years: 0 });
+    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const pr = D.diameterCm(1) / 100 * 0.5 * 1.9, slab = pr * 0.14;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr * 1.02, slab, 64), pedMat);
+    ped.position.y = -slab / 2; ped.receiveShadow = true;
+    sc.add(root, ped);
+    // fit the whole look (pot, leaves, pedestal) in the frame, seen a little from above
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root, true).union(new THREE.Box3().setFromObject(ped));
+    const c = box.getCenter(new THREE.Vector3()), view = new THREE.Vector3(0.18, 0.24, 0.98).normalize();
+    let dist = box.getSize(new THREE.Vector3()).length();
+    const corner = new THREE.Vector3();
+    for (let it = 0; it < 4; it++) {
+      cam.position.copy(c).addScaledVector(view, dist); cam.lookAt(c); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+      let m = 0;
+      for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(cam);
+        m = Math.max(m, Math.abs(corner.x) / 1.08, Math.abs(corner.y) / 0.9);   // box corners overshoot the leaves sideways
+      }
+      dist *= 0.15 + 0.85 * m;
+    }
+    cam.position.copy(c).addScaledVector(view, dist); cam.lookAt(c);
+    key.position.set(total * 1.2, total * 2.6, total * 1.4); key.target.position.set(0, total * 0.3, 0);
+    const e = Math.max(total, radius * 2) * 0.8, kc = key.shadow.camera; kc.left = kc.bottom = -e; kc.right = kc.top = e; kc.near = 0.05; kc.far = total * 6; kc.updateProjectionMatrix();
+    rim.position.set(-total, total * 1.5, -total * 1.5);
     r.render(sc, cam);
     thumbs[plant.id] = r.domElement.toDataURL('image/png');
-    sc.remove(root);
+    sc.remove(root, ped); ped.geometry.dispose();
   }
   r.dispose(); r.forceContextLoss();
 }
@@ -303,11 +328,6 @@ const FILTERS = [
 
 function buildFilters() {
   const host = $('filters'); host.innerHTML = '';
-  const space = document.createElement('a');
-  space.href = '#space'; space.className = 'chip space-chip';
-  space.innerHTML = `${ICON.filter} Your space <i></i>`;
-  space.title = `${D.LIGHT_NAMES[state.quiz.light]} · ${state.quiz.clearance} cm above`;
-  host.append(space);
   for (const [key, label] of FILTERS) {
     const b = chip(label + (filters[key] ? ` ${ICON.x}` : ''), filters[key], () => { filters[key] = !filters[key]; buildHome(); });
     host.append(b);
@@ -319,9 +339,8 @@ function plantCard(p) {
   const b = document.createElement('div');
   b.className = `card l${v.level}`; b.setAttribute('role', 'listitem'); b.tabIndex = 0;
   b.innerHTML = `<div class="img"><img alt="" src="${thumbs[p.id] || ''}"></div>
-    ${p.jackie ? '<span class="pick">Jackie’s pick</span>' : ''}
-    <b>${p.name}</b>
-    <div class="row"><span class="fit"><i></i>${shortVerdict(v)}</span><span class="p">${D.rupees(p.prices[1])}</span></div>`;
+    ${p.jackie ? `<span class="pick" title="Jackie’s pick">${ICON.sprout}</span>` : ''}
+    <div class="info"><b>${p.name}</b><span class="p">${D.rupees(p.prices[1])}</span><span class="fit"><i></i>${shortVerdict(v)}</span></div>`;
   const fav = document.createElement('button');
   fav.className = 'icon-btn fav'; fav.type = 'button'; fav.innerHTML = ICON.heart;
   fav.setAttribute('aria-label', `Save ${p.name}`); fav.setAttribute('aria-pressed', saved.has(p.id));
@@ -360,8 +379,7 @@ function buildHome() {
   let list = D.PLANTS.filter(p => FILTERS.every(([k, , fn]) => !filters[k] || fn(p)));
   if (showSaved) list = list.filter(p => saved.has(p.id));
   if (query) list = list.filter(p => (p.name + ' ' + p.latin).toLowerCase().includes(query));
-  $('feature').hidden = showSaved || !!query;
-  if (!showSaved && !query) buildFeature();
+  $('feature').hidden = true;   // the grid of cards is the whole page now
   $('homeTitle').innerHTML = showSaved ? 'Saved plants' : 'Plants that fit<br>your space';
   $('gridTitle').textContent = showSaved ? 'Your saved plants' : query ? `Results for “${query}”` : 'All plants';
   $('gridCount').textContent = `${list.length}`;
@@ -382,7 +400,7 @@ $('searchInput').addEventListener('input', e => { query = e.target.value.trim().
 //  Plant detail
 // =====================================================================
 function openPlant(p) {
-  if (p !== state.plant) { state.plant = p; state.years = 0; }
+  if (p !== state.plant) { state.plant = p; state.years = 0; state.planter = heroPot(p); }
   location.hash = 'plant';
 }
 

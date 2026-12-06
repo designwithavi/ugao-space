@@ -7,6 +7,7 @@
 //   planter  : diameter 1, height 1, base at y = 0  → scaled (d, ph, d)
 //   stand    : diameter 1, height 1                 → scaled (d·1.15, 0.25 m, d·1.15)
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- helpers ----------
 function rng(seed) { // mulberry32
@@ -48,6 +49,18 @@ function leafPath(ctx, w, h, shape) {
     ctx.moveTo(cx, h);
     ctx.bezierCurveTo(cx - w * 0.5, h * 0.75, cx - w * 0.3, h * 0.2, cx, 0);
     ctx.bezierCurveTo(cx + w * 0.3, h * 0.2, cx + w * 0.5, h * 0.75, cx, h);
+  } else if (shape === 'paddle') {   // Bird of Paradise: long oval blade, blunt tip
+    ctx.moveTo(cx, h);
+    ctx.bezierCurveTo(cx - w * 0.3, h * 0.97, cx - w * 0.5, h * 0.72, cx - w * 0.48, h * 0.42);
+    ctx.bezierCurveTo(cx - w * 0.46, h * 0.14, cx - w * 0.16, h * 0.01, cx, 0);
+    ctx.bezierCurveTo(cx + w * 0.16, h * 0.01, cx + w * 0.46, h * 0.14, cx + w * 0.48, h * 0.42);
+    ctx.bezierCurveTo(cx + w * 0.5, h * 0.72, cx + w * 0.3, h * 0.97, cx, h);
+  } else if (shape === 'monstera') {  // broad heart, deep sinus at the stalk
+    ctx.moveTo(cx, h * 0.86);
+    ctx.bezierCurveTo(cx - w * 0.12, h * 1.0, cx - w * 0.5, h * 0.95, cx - w * 0.49, h * 0.6);
+    ctx.bezierCurveTo(cx - w * 0.48, h * 0.3, cx - w * 0.22, h * 0.04, cx, h * 0.01);
+    ctx.bezierCurveTo(cx + w * 0.22, h * 0.04, cx + w * 0.48, h * 0.3, cx + w * 0.49, h * 0.6);
+    ctx.bezierCurveTo(cx + w * 0.5, h * 0.95, cx + w * 0.12, h * 1.0, cx, h * 0.86);
   } else { // round
     ctx.moveTo(cx, h * 0.97);
     ctx.bezierCurveTo(cx - w * 0.6, h * 0.95, cx - w * 0.56, h * 0.05, cx, h * 0.02);
@@ -57,10 +70,12 @@ function leafPath(ctx, w, h, shape) {
 }
 
 const LOOKS = {
-  monstera:      { shape: 'heart', base: '#2f6f27', tip: '#1d4c19', edge: '#163d13', vein: 'rgba(160,200,110,.5)', veins: 9 },
-  monsteraYoung: { shape: 'heart', base: '#4f9a3a', tip: '#3a7f2c', edge: '#2b6322', vein: 'rgba(190,225,140,.5)', veins: 7 },
+  monstera:      { shape: 'monstera', base: '#3f7d2e', tip: '#326a25', edge: '#21481a', vein: 'rgba(150,190,100,.42)', veins: 8 },
+  monsteraYoung: { shape: 'heart', base: '#4c8f35', tip: '#3d7a2b', edge: '#2b6322', vein: 'rgba(190,225,140,.45)', veins: 6 },
+  strelitzia:    { shape: 'paddle', base: '#5c9a3e', tip: '#4a8533', edge: '#2d5c20', vein: null, veins: 0 },
+  olive:         { shape: 'lance', base: '#7a8f69', tip: '#6c8160', edge: '#5a6d50', vein: 'rgba(200,210,180,.5)', veins: 0 },
   pothos:        { shape: 'heart', base: '#5c9a39', tip: '#3c7a2a', edge: '#2e6421', vein: 'rgba(235,225,130,.55)', veins: 6 },
-  snake:         { shape: 'sword', base: '#3e5c35', tip: '#22381f', edge: '#d8cf63', vein: null, veins: 0 },
+  snake:         { shape: 'sword', base: '#4f7a3c', tip: '#3b6430', edge: '#d9c94a', vein: null, veins: 0 },
   zz:            { shape: 'oval',  base: '#3a7b2b', tip: '#1d4a18', edge: '#163d13', vein: 'rgba(120,170,90,.35)', veins: 6 },
   areca:         { shape: 'lance', base: '#8fb84f', tip: '#5f8c33', edge: '#4e7a2a', vein: 'rgba(210,230,150,.5)', veins: 0 },
   calathea:      { shape: 'round', base: '#86ad66', tip: '#5d8b45', edge: '#4c7838', vein: null, veins: 0 },
@@ -82,19 +97,33 @@ function drawLeaf(kind, ctx, W, H, bump) {
       ctx.beginPath(); ctx.ellipse(r() * W, r() * H, 6 + r() * 26, 4 + r() * 18, r() * 3, 0, 7); ctx.fill();
     }
   }
-  if (kind === 'snake') {
-    for (let y = 10; y < H; y += 26) {
-      ctx.strokeStyle = bump ? 'rgba(90,90,90,.6)' : 'rgba(150,185,120,.38)'; ctx.lineWidth = 7; ctx.beginPath();
-      for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y + (x / 20 % 2 ? 8 : -8));
+  if (kind === 'snake') {   // 'Laurentii': dark wavy cross-bands, grey-green between, wide golden margins
+    for (let y = 6; y < H; y += 16 + r() * 22) {
+      const dark = r() < 0.62, amp = 4 + r() * 9, step = 14 + r() * 10, ph = r() * 9;
+      ctx.strokeStyle = bump ? `rgba(${dark ? 100 : 230},${dark ? 100 : 230},${dark ? 100 : 230},.5)` : dark ? `rgba(24,48,22,${0.45 + r() * 0.3})` : `rgba(170,190,150,${0.25 + r() * 0.2})`;
+      ctx.lineWidth = dark ? 4 + r() * 8 : 6 + r() * 10; ctx.lineCap = 'round'; ctx.beginPath();
+      for (let x = -10; x <= W + 10; x += step) ctx.lineTo(x, y + Math.sin(x / step * 2.1 + ph) * amp + (x - cx) * (x - cx) / W * 0.06);
       ctx.stroke();
     }
-    if (!bump) { leafPath(ctx, W, H, 'sword'); ctx.strokeStyle = L.edge; ctx.lineWidth = 30; ctx.stroke(); }
+    if (!bump) {
+      leafPath(ctx, W, H, 'sword');
+      const g = ctx.createLinearGradient(0, H, 0, 0); g.addColorStop(0, '#c9bb3f'); g.addColorStop(0.5, '#e2d364'); g.addColorStop(1, '#d6c650');
+      ctx.strokeStyle = g; ctx.lineWidth = 64; ctx.stroke();
+      ctx.strokeStyle = 'rgba(60,80,30,.5)'; ctx.lineWidth = 70; ctx.globalCompositeOperation = 'destination-over'; ctx.stroke(); ctx.globalCompositeOperation = 'source-over';
+    }
   } else if (kind === 'calathea') {
     for (let i = 1; i < 13; i++) {
       const y = H * (0.05 + i * 0.072);
       ctx.strokeStyle = bump ? 'rgba(80,80,80,.7)' : 'rgba(228,238,214,.85)'; ctx.lineWidth = bump ? 6 : 10;
       for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx, y); ctx.quadraticCurveTo(cx + s * W * 0.3, y - 34, cx + s * W * 0.6, y - 84); ctx.stroke(); }
     }
+  } else if (kind === 'strelitzia') {   // dense parallel veins running out from the midrib
+    for (let y = H * 0.97; y > H * 0.03; y -= 7) {
+      ctx.strokeStyle = bump ? 'rgba(90,90,90,.35)' : `rgba(${r() < 0.5 ? '200,230,150' : '20,50,15'},${0.08 + r() * 0.08})`; ctx.lineWidth = bump ? 2 : 1.5 + r() * 2;
+      for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx, y); ctx.quadraticCurveTo(cx + sg * W * 0.25, y - 40, cx + sg * W * 0.55, y - 70); ctx.stroke(); }
+    }
+    ctx.strokeStyle = bump ? 'rgba(235,235,235,.9)' : '#c9d98f'; ctx.lineCap = 'round';
+    ctx.lineWidth = bump ? 22 : 16; ctx.beginPath(); ctx.moveTo(cx, H); ctx.lineTo(cx, H * 0.05); ctx.stroke();
   } else if (kind === 'pothos' && !bump) {
     for (let i = 0; i < 30; i++) {
       ctx.strokeStyle = `rgba(238,222,120,${0.25 + r() * 0.35})`; ctx.lineWidth = 3 + r() * 9; ctx.lineCap = 'round';
@@ -117,16 +146,22 @@ function drawLeaf(kind, ctx, W, H, bump) {
     leafPath(ctx, W, H, L.shape);
     ctx.strokeStyle = kind === 'snake' ? 'rgba(0,0,0,0)' : L.edge; ctx.lineWidth = 6; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1;
   }
-  if (kind === 'monstera') { // splits from the edge and holes beside the midrib
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.strokeStyle = '#000'; ctx.fillStyle = '#000'; ctx.lineCap = 'round';
-    for (let i = 0; i < 6; i++) {
-      const y = H * (0.2 + i * 0.11);
-      ctx.lineWidth = 11;
-      for (const s of [-1, 1]) {
-        ctx.beginPath(); ctx.moveTo(cx + s * W * 0.2, y + 10); ctx.lineTo(cx + s * W * 0.62, y - 70); ctx.stroke();
-        if (i > 0 && i < 5) { ctx.beginPath(); ctx.ellipse(cx + s * W * 0.08, y + 40, 8, 20, s * 0.6, 0, 7); ctx.fill(); }
+  if (kind === 'monstera' || kind === 'strelitzia') { // monstera: deep splits + holes; strelitzia: a few wind tears
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
+    const cut = (s, y, x0, dy, w0, w1) => {   // a tapered slit from x0 (inside) out past the edge, rising by dy
+      const x1 = cx + s * W * 0.62, xm = cx + s * (x0 + (W * 0.62 - x0) * 0.5);
+      ctx.beginPath(); ctx.moveTo(cx + s * x0, y - w0);
+      ctx.quadraticCurveTo(xm, y - dy * 0.45 - w1 * 0.6, x1, y - dy - w1);
+      ctx.lineTo(x1, y - dy + w1); ctx.quadraticCurveTo(xm, y - dy * 0.45 + w1 * 0.6, cx + s * x0, y + w0); ctx.fill();
+    };
+    if (kind === 'monstera') {
+      for (let i = 0; i < 7; i++) for (const sg of [-1, 1]) {
+        const y = H * (0.2 + i * 0.095) + (r() - 0.5) * 16;
+        cut(sg, y, W * (0.17 + r() * 0.08), H * (0.1 + i * 0.012), 3, 9 + r() * 12);
+        if (i > 0 && i < 6 && r() < 0.8) { ctx.beginPath(); ctx.ellipse(cx + sg * W * (0.085 + r() * 0.03), y + H * 0.045, 7 + r() * 4, 18 + r() * 10, sg * 0.7, 0, 7); ctx.fill(); }
       }
+    } else {
+      for (let i = 0; i < 6; i++) { const sg = r() < 0.5 ? -1 : 1; cut(sg, H * (0.15 + r() * 0.75), W * (0.05 + r() * 0.3), 55, 1, 2 + r() * 2); }
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -138,12 +173,12 @@ function baseLeafMaterial(kind) {
     const W = 512, H = 1024;
     const map = canvasTex(W, H, (c, w, h) => drawLeaf(kind, c, w, h, false));
     const bump = canvasTex(W, H, (c, w, h) => { c.fillStyle = '#c8c8c8'; c.fillRect(0, 0, w, h); drawLeaf(kind, c, w, h, true); }, false);
-    const glossy = { zz: 0.8, monstera: 0.45, monsteraYoung: 0.5, snake: 0.3, pothos: 0.35 }[kind] || 0.1;
+    const glossy = { zz: 0.8, monstera: 0.55, monsteraYoung: 0.5, snake: 0.35, pothos: 0.35, strelitzia: 0.3 }[kind] || 0.1;
     leafMats.set(kind, new THREE.MeshPhysicalMaterial({
       map, bumpMap: bump, bumpScale: 1.2, alphaTest: 0.5, side: THREE.DoubleSide,
       roughness: kind === 'zz' ? 0.32 : kind === 'calathea' ? 0.7 : 0.55, metalness: 0,
       clearcoat: glossy, clearcoatRoughness: 0.35,
-      sheen: kind === 'calathea' ? 0.6 : 0, sheenColor: new THREE.Color(0xe6f2dd), sheenRoughness: 0.6,
+      sheen: kind === 'calathea' ? 0.6 : kind === 'olive' ? 0.45 : 0, sheenColor: new THREE.Color(kind === 'olive' ? 0xc9d4bd : 0xe6f2dd), sheenRoughness: 0.6,
     }));
   }
   return leafMats.get(kind);
@@ -156,12 +191,20 @@ function leafMaterial(kind, r, young) {
   return m;
 }
 const stemMat = new THREE.MeshStandardMaterial({ color: 0x4c7a33, roughness: 0.6 });
+const petioleMat = new THREE.MeshPhysicalMaterial({ color: 0x5f8f3c, roughness: 0.45, clearcoat: 0.3 });
+const barkMat = new THREE.MeshStandardMaterial({ color: 0x8a7a63, roughness: 0.95 });
+const fruitMat = new THREE.MeshPhysicalMaterial({ color: 0x2a2330, roughness: 0.3, clearcoat: 0.8 });
+/** Many small meshes (in plant coordinates) as one, so a tree of leaves is a single draw. */
+function merged(meshes, mat) {
+  const geos = meshes.map(m => { m.updateMatrix(); return m.geometry.applyMatrix4(m.matrix); });
+  const m = new THREE.Mesh(mergeGeometries(geos), mat); m.userData.absGeo = true; return m;
+}
 const caneMat = new THREE.MeshStandardMaterial({ color: 0x9aa84f, roughness: 0.5 });
 const mossMat = new THREE.MeshStandardMaterial({ color: 0x6b5638, roughness: 1 });
 
 /** A leaf: a bent, cupped strip with a folded midrib, along +Y (length), width across X, top surface +Z. */
-function leafGeometry(L, W, bend = 0.2, cup = 0.15, twist = 0, fold = 0.08, wave = 0) {
-  const g = new THREE.PlaneGeometry(1, 1, 8, 16);
+function leafGeometry(L, W, bend = 0.2, cup = 0.15, twist = 0, fold = 0.08, wave = 0, segs = 1) {
+  const g = new THREE.PlaneGeometry(1, 1, Math.max(2, Math.round(8 * segs)), Math.max(3, Math.round(16 * segs)));
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), t = p.getY(i) + 0.5;
@@ -173,8 +216,8 @@ function leafGeometry(L, W, bend = 0.2, cup = 0.15, twist = 0, fold = 0.08, wave
   return g;
 }
 
-function leafMesh(mat, pos, dir, upHint, L, W, bend, cup, twist, fold, wave) {
-  const m = new THREE.Mesh(leafGeometry(L, W, bend, cup, twist, fold, wave), mat);
+function leafMesh(mat, pos, dir, upHint, L, W, bend, cup, twist, fold, wave, segs) {
+  const m = new THREE.Mesh(leafGeometry(L, W, bend, cup, twist, fold, wave, segs), mat);
   const y = dir.clone().normalize();
   let z = upHint.clone().sub(y.clone().multiplyScalar(upHint.dot(y)));
   if (z.lengthSq() < 1e-6) z = v3(0, 0, 1).sub(y.clone().multiplyScalar(y.z));
@@ -228,31 +271,93 @@ const GOLD = Math.PI * (3 - Math.sqrt(5));
 const O = v3(0, 0, 0);
 const PLANTS = {
   monstera(g, r) {
-    const n = 14;
+    // a few big split leaves held high on long stalks, and small uncut young leaves low down
+    const n = 11;
     for (let i = 0; i < n; i++) {
-      const k = i / (n - 1), yaw = i * GOLD + r() * 0.3;
-      const young = k < 0.2;
-      const tilt = 0.95 - k * 0.45 + r() * 0.3;
-      const { dir, top, out } = yawTilt(yaw, tilt);
-      const rad = 0.1 + (1 - k) * 0.25 + r() * 0.08, hgt = 0.3 + k * 0.42 + r() * 0.12;
-      const end = out.clone().multiplyScalar(rad).add(v3(0, hgt, 0));
-      const s = makeShoot(g, k * 0.95, O);
-      s.add(tube([v3(0, 0, 0), out.clone().multiplyScalar(rad * 0.25).add(v3(0, hgt * 0.6, 0)), end], 0.011, stemMat).mesh);
-      const L = (young ? 0.22 : 0.32) + k * 0.12 + r() * 0.06;
-      s.add(leafMesh(leafMaterial(young ? 'monsteraYoung' : 'monstera', r, young), end, dir, top, L, L * 0.95, 0.24, 0.1, (r() - 0.5) * 0.5, 0.1, 0.2));
-      s.grp.userData.stiff = 0.8;
+      const k = i / (n - 1), yaw = i * GOLD + r() * 0.4;
+      const young = i < 3;
+      const lean = young ? 0.5 + r() * 0.3 : 0.12 + r() * 0.32;
+      const { out } = yawTilt(yaw, lean);
+      const hgt = young ? 0.2 + r() * 0.12 : 0.45 + k * 0.38 + r() * 0.1;
+      const reach = Math.sin(lean) * hgt * 1.25;
+      const end = out.clone().multiplyScalar(reach).add(v3(0, hgt, 0));
+      const s = makeShoot(g, young ? i * 0.06 : Math.min(0.95, 0.1 + k * 0.62), O);
+      s.add(tube([v3(0, 0, 0), out.clone().multiplyScalar(reach * 0.35).add(v3(0, hgt * 0.55, 0)), end], young ? 0.008 : 0.012, petioleMat).mesh);
+      // the blade faces out and up, its tip drooping
+      const face = out.clone().multiplyScalar(0.75).add(v3(0, young ? 0.6 : 0.45 + r() * 0.4, 0)).normalize();
+      const L = young ? 0.18 + r() * 0.05 : 0.46 + k * 0.16 + r() * 0.06;
+      s.add(leafMesh(leafMaterial(young ? 'monsteraYoung' : 'monstera', r, young), end, face, v3(0, 1, 0), L, L * 1.02, 0.3, 0.06, (r() - 0.5) * 0.4, 0.1, 0.15));
+      s.grp.userData.stiff = young ? 1.2 : 0.7;
     }
   },
   snakeplant(g, r) {
-    const n = 12;
+    // a tight upright clump of thick, channelled sword leaves
+    const n = 17;
     for (let i = 0; i < n; i++) {
-      const k = i / (n - 1), yaw = i * GOLD + r();
-      const { dir, top, out } = yawTilt(yaw, 0.04 + (1 - k) * 0.22 + r() * 0.08);
-      const L = 0.55 + k * 0.4 + r() * 0.1;
-      const base = out.clone().multiplyScalar(0.015 + (1 - k) * 0.06);
-      const s = makeShoot(g, k * 0.95, base);
-      s.add(leafMesh(leafMaterial('snake', r), base, dir, top, L, 0.085 + r() * 0.04, (r() - 0.4) * 0.05, 0.3, (r() - 0.5) * 1.4, 0.05, 0.05));
-      s.grp.userData.stiff = 2.2;
+      const k = i / (n - 1), yaw = i * GOLD + r() * 0.5;
+      const { dir, top, out } = yawTilt(yaw, 0.03 + (1 - k) * 0.28 + r() * 0.07);
+      const L = 0.5 + k * 0.45 + r() * 0.1;
+      const base = out.clone().multiplyScalar(0.02 + (1 - k) * 0.07);
+      const s = makeShoot(g, Math.min(0.95, k * 0.72), base);
+      s.add(leafMesh(leafMaterial('snake', r), base, dir, top, L, 0.11 + r() * 0.05, (r() - 0.35) * 0.06, 0.42, (r() - 0.5) * 1.1, 0.06, 0.08));
+      s.grp.userData.stiff = 2.4;
+    }
+  },
+  birdofparadise(g, r) {
+    // long stalks fanning up from the soil, each ending in a paddle leaf with a pale midrib
+    const n = 15;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), yaw = i * GOLD + r() * 0.3;
+      const lean = 0.08 + (1 - k) * 0.42 + r() * 0.1;
+      const { out } = yawTilt(yaw, lean);
+      const hgt = 0.3 + k * 0.32 + r() * 0.08, reach = Math.sin(lean) * hgt;
+      const end = out.clone().multiplyScalar(reach).add(v3(0, hgt, 0));
+      const s = makeShoot(g, Math.min(0.95, k * 0.7), O);
+      s.add(tube([v3(0, 0, 0), out.clone().multiplyScalar(reach * 0.45).add(v3(0, hgt * 0.5, 0)), end], 0.011, petioleMat).mesh);
+      const { dir, top } = yawTilt(yaw + (r() - 0.5) * 0.3, lean + 0.12 + r() * 0.3);
+      const L = 0.32 + k * 0.1 + r() * 0.06;
+      s.add(leafMesh(leafMaterial('strelitzia', r), end, dir, top, L, L * 0.42, 0.14, 0.1, (r() - 0.5) * 0.6, 0.16, 0.25));
+      s.grp.userData.stiff = 1.1;
+    }
+  },
+  olive(g, r) {
+    // a slim trunk that forks into three, small silver-green leaves along every branch, a few olives
+    const leafMat = leafMaterial('olive', r);
+    const trunk = makeShoot(g, 0, O);
+    const fork = v3(0.015, 0.4, 0);
+    trunk.add(tube([v3(0, 0, 0), v3(-0.01, 0.15, 0.005), fork], 0.022, barkMat).mesh);
+    trunk.grp.userData.stiff = 6;
+    const leavesOn = (curve, from, list, fruits) => {
+      for (let t = from; t <= 1; t += 0.022 + r() * 0.014) {
+        const p = curve.getPoint(t), tan = curve.getTangent(t);
+        const side = new THREE.Vector3().crossVectors(tan, UP); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
+        const spin = r() * 6.28, sideR = side.clone().applyAxisAngle(tan, spin);
+        for (const sg of [-1, 1]) {
+          const dir = sideR.clone().multiplyScalar(sg).add(tan.clone().multiplyScalar(0.6)).add(v3(0, 0.1 - r() * 0.3, 0)).normalize();
+          const L = 0.055 + r() * 0.03;
+          list.push(leafMesh(leafMat, p, dir, UP, L, L * 0.27, 0.2, 0.2, 0, 0.05, 0, 0.25));
+        }
+        if (fruits && r() < 0.06) { const o = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6).scale(1, 1.3, 1), fruitMat); o.position.copy(p).add(sideR.clone().multiplyScalar(0.012)); fruits.push(o); }
+      }
+    };
+    for (let b = 0; b < 3; b++) {
+      const yaw = b * 2.1 + r() * 0.5, { out } = yawTilt(yaw, 0.45 + r() * 0.15);
+      const top = fork.clone().add(out.clone().multiplyScalar(0.2 + r() * 0.06)).add(v3(0, 0.46 + r() * 0.1, 0));
+      const s = makeShoot(g, 0.05 + b * 0.15, fork);
+      const { mesh, curve } = tube([fork, fork.clone().lerp(top, 0.5).add(out.clone().multiplyScalar(0.03)), top], 0.011, barkMat);
+      s.add(mesh);
+      const leaves = [], fruits = [];
+      leavesOn(curve, 0.3, leaves, fruits);
+      for (let j = 0; j < 5; j++) {   // twigs
+        const t = 0.25 + j * 0.15, p = curve.getPoint(t);
+        const { out: o2 } = yawTilt(yaw + (j % 2 ? 1 : -1) * (0.7 + r() * 0.9), 1.0 + r() * 0.35);
+        const tip = p.clone().add(o2.clone().multiplyScalar(0.13 + r() * 0.09)).add(v3(0, 0.06 + r() * 0.06, 0));
+        const tw = tube([p, p.clone().lerp(tip, 0.5).add(v3(0, 0.02, 0)), tip], 0.0045, barkMat);
+        s.add(tw.mesh); leavesOn(tw.curve, 0.15, leaves, fruits);
+      }
+      s.add(merged(leaves, leafMat));
+      fruits.forEach(f => s.add(f));
+      s.grp.userData.stiff = 1.3;
     }
   },
   moneyplant(g, r) {
@@ -385,8 +490,41 @@ const PROFILES = {
   egg:      (() => { const p = [[0, 0]]; for (let i = 0; i <= 14; i++) { const y = i / 14; p.push([0.3 + 0.2 * Math.sin(Math.PI * (y * 0.9 + 0.05)), y]); } return p.concat([[0.3, 1], [0.3, 0.9], [0, 0.9]]); })(),
   bowl:     (() => { const p = [[0, 0]]; for (let i = 0; i <= 12; i++) { const y = i / 12; p.push([0.28 + 0.22 * Math.sqrt(y), y]); } return p.concat([[0.46, 1], [0.44, 0.86], [0, 0.86]]); })(),
   basket:   [[0, 0], [0.42, 0], [0.44, 0.03], [0.5, 0.94], [0.47, 0.94], [0.45, 0.88], [0, 0.88]],
+  // belly pot, narrower at the rim (stone, oat)
+  round:    (() => { const p = [[0, 0], [0.34, 0], [0.38, 0.015]]; for (let i = 1; i <= 16; i++) { const y = i / 16; p.push([0.38 + 0.12 * Math.sin(Math.PI * (0.08 + 0.78 * y)), 0.02 + y * 0.98]); } return p.concat([[0.39, 1], [0.38, 0.9], [0, 0.9]]); })(),
+  // tapered tub on a small recessed foot (concrete)
+  flared:   [[0, 0], [0.39, 0], [0.4, 0.05], [0.43, 0.065], [0.44, 0.08], [0.5, 0.985], [0.49, 1], [0.46, 1], [0.455, 0.9], [0, 0.9]],
+  // tall U-shaped vase (granite)
+  tall:     (() => { const p = [[0, 0]]; for (let i = 0; i <= 16; i++) { const y = i / 16; p.push([0.5 * (1 - 0.55 * Math.pow(1 - y, 2.4)), y]); } return p.concat([[0.47, 1], [0.465, 0.93], [0, 0.93]]); })(),
 };
-const SOIL = { cylinder: [0.46, 0.88], tapered: [0.43, 0.88], egg: [0.3, 0.9], bowl: [0.44, 0.86], basket: [0.45, 0.88] };
+const SOIL = { cylinder: [0.46, 0.88], tapered: [0.43, 0.88], egg: [0.3, 0.9], bowl: [0.44, 0.86], basket: [0.45, 0.88], round: [0.38, 0.9], flared: [0.455, 0.9], tall: [0.465, 0.93] };
+
+// stone, concrete and granite: colour maps painted once (also used as their bump maps)
+const finishes = {};
+function finishTexture(kind) {
+  if (finishes[kind]) return finishes[kind];
+  const r = rng(kind.length * 77);
+  const t = canvasTex(1024, 512, (ctx, w, h) => {
+    const blot = (n, cols, a0, a1, s0, s1) => { for (let i = 0; i < n; i++) { ctx.fillStyle = cols[Math.floor(r() * cols.length)]; ctx.globalAlpha = a0 + r() * (a1 - a0);
+      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, s0 + r() * s1, (s0 + r() * s1) * (0.4 + r() * 0.8), r() * 3, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; };
+    if (kind === 'stone') {          // aged, weathered beige with lichen-dark speckles
+      ctx.fillStyle = '#b3a88f'; ctx.fillRect(0, 0, w, h);
+      blot(260, ['#d2c8b2', '#9a8f76', '#c4b99e', '#8d826a'], 0.08, 0.3, 10, 70);
+      for (let c = 0; c < 70; c++) { const x = r() * w, y = r() * h; for (let i = 0; i < 40; i++) { ctx.fillStyle = r() < 0.5 ? 'rgba(70,64,50,.55)' : 'rgba(120,110,80,.45)'; ctx.fillRect(x + (r() - 0.5) * 60, y + (r() - 0.5) * 40, 1 + r() * 3, 1 + r() * 3); } }
+      blot(40, ['#e0d8c6'], 0.15, 0.3, 4, 20);
+    } else if (kind === 'concrete') { // smooth sand-grey with fine pores
+      ctx.fillStyle = '#ccc7bb'; ctx.fillRect(0, 0, w, h);
+      blot(120, ['#d8d4ca', '#bdb8ac'], 0.08, 0.2, 20, 90);
+      for (let i = 0; i < 9000; i++) { ctx.fillStyle = r() < 0.7 ? 'rgba(120,114,102,.35)' : 'rgba(245,242,235,.5)'; ctx.fillRect(r() * w, r() * h, 1 + r() * 1.5, 1 + r() * 1.5); }
+    } else {                          // charcoal granite with grey and white flecks
+      ctx.fillStyle = '#272727'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 14000; i++) { const v = r(); ctx.fillStyle = v < 0.5 ? 'rgba(15,15,15,.8)' : v < 0.85 ? 'rgba(95,95,95,.7)' : 'rgba(170,170,165,.75)';
+        ctx.beginPath(); ctx.moveTo(r() * w, r() * h); const x = r() * w, y = r() * h; ctx.ellipse(x, y, 0.8 + r() * 3.2, 0.6 + r() * 2.2, r() * 3, 0, 7); ctx.fill(); }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return (finishes[kind] = t);
+}
 
 let weave, grain, soilTex;
 function weaveTexture() {
@@ -435,6 +573,11 @@ export function planter(p) {
   const mat = new THREE.MeshPhysicalMaterial({ color: p.color, roughness: 1 - p.gloss * 0.75, metalness: 0,
     clearcoat: p.gloss > 0.4 ? 0.6 : 0, clearcoatRoughness: 0.2, bumpMap: grainTexture(), bumpScale: p.gloss > 0.4 ? 0.15 : 0.6 });
   if (p.shape === 'basket') { mat.map = weaveTexture(); mat.bumpMap = weaveTexture(); }
+  if (p.finish) {
+    const t = finishTexture(p.finish);
+    mat.color.set(0xffffff); mat.map = t; mat.bumpMap = t; mat.bumpScale = p.finish === 'granite' ? 0.4 : 1.4;
+    mat.roughness = p.finish === 'granite' ? 0.5 : 0.92; mat.clearcoat = p.finish === 'granite' ? 0.35 : 0; mat.clearcoatRoughness = 0.4;
+  }
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), mat); body.castShadow = true; body.receiveShadow = true; g.add(body);
   if (p.shape === 'basket') {

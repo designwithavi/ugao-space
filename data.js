@@ -11,22 +11,27 @@ export const SIZE_NAMES = ['S', 'M', 'L', 'XL'];
 export const STAND = { price: 799, heightCm: 25 };
 export const POTTING_MIX = 199;
 
-const P = (id, name, latin, blurb, low, bright, sun, care, water, petSafe, heights, prices, g6, g2, max, spread, jackie) =>
-  ({ id, name, latin, blurb, fit: { low, bright, sun }, care, water, petSafe, heights, prices, g6, g2, max, spread, jackie });
+// pot = the planter it is shown in on its card (and first opened with)
+const P = (id, name, latin, blurb, low, bright, sun, care, water, petSafe, heights, prices, g6, g2, max, spread, jackie, pot) =>
+  ({ id, name, latin, blurb, fit: { low, bright, sun }, care, water, petSafe, heights, prices, g6, g2, max, spread, jackie, pot });
 
 export const PLANTS = [
   P('monstera', 'Monstera Deliciosa', 'Monstera deliciosa', 'Statement split-leaf plant for a bright corner beside the sofa.',
-    FIT.Poor, FIT.Good, FIT.Slow, 1, 'water weekly', false, [45, 60, 90, 120], [499, 899, 1499, 2499], 0.5, 1.33, 250, 1.0, false),
+    FIT.Poor, FIT.Good, FIT.Slow, 1, 'water weekly', false, [45, 60, 90, 120], [499, 899, 1499, 2499], 0.5, 1.33, 250, 1.0, false, 'aged-stone'),
+  P('birdofparadise', 'Bird of Paradise', 'Strelitzia nicolai', 'Tall paddle leaves that turn a bright corner into a tropical one.',
+    FIT.Poor, FIT.Good, FIT.Good, 1, 'water weekly', false, [60, 90, 120, 150], [799, 1299, 1999, 2999], 0.15, 0.5, 300, 1.0, false, 'sand-concrete'),
+  P('olive', 'Olive Tree', 'Olea europaea', 'Silvery little tree for a sunny balcony or your brightest window.',
+    FIT.Poor, FIT.Slow, FIT.Good, 1, 'water weekly', true, [45, 70, 100, 140], [699, 1199, 1899, 2799], 0.08, 0.25, 250, 0.7, false, 'oat-matte'),
   P('snakeplant', 'Snake Plant', 'Dracaena trifasciata', 'Upright, almost unkillable. Happy in low light and forgiving of missed waterings.',
-    FIT.Good, FIT.Good, FIT.Good, 0, 'water every 2–3 weeks', false, [30, 45, 65, 90], [349, 599, 999, 1599], 0.1, 0.3, 120, 0.45, true),
+    FIT.Good, FIT.Good, FIT.Good, 0, 'water every 2–3 weeks', false, [30, 45, 65, 90], [349, 599, 999, 1599], 0.1, 0.3, 120, 0.45, true, 'charcoal-granite'),
   P('moneyplant', 'Money Plant', 'Epipremnum aureum', "India's favourite trailing plant. Grows on a moss stick or spills from a shelf.",
-    FIT.Slow, FIT.Good, FIT.Slow, 1, 'water weekly', false, [25, 35, 50, 70], [249, 449, 799, 1199], 0.4, 1.2, 200, 0.9, true),
+    FIT.Slow, FIT.Good, FIT.Slow, 1, 'water weekly', false, [25, 35, 50, 70], [249, 449, 799, 1199], 0.4, 1.2, 200, 0.9, true, 'terracotta'),
   P('zzplant', 'ZZ Plant', 'Zamioculcas zamiifolia', 'Glossy, structured and fine under office lights. Ideal if you forget to water.',
-    FIT.Good, FIT.Good, FIT.Slow, 0, 'water every 2–3 weeks', false, [30, 45, 60, 80], [449, 749, 1199, 1799], 0.15, 0.4, 100, 0.7, true),
+    FIT.Good, FIT.Good, FIT.Slow, 0, 'water every 2–3 weeks', false, [30, 45, 60, 80], [449, 749, 1199, 1799], 0.15, 0.4, 100, 0.7, true, 'forest-ceramic'),
   P('arecapalm', 'Areca Palm', 'Dypsis lutescens', 'Feathery, pet-safe palm that loves a bright balcony or window.',
-    FIT.Poor, FIT.Good, FIT.Good, 2, 'water every 2–3 days', true, [60, 90, 120, 150], [599, 999, 1599, 2299], 0.2, 0.6, 250, 0.9, false),
+    FIT.Poor, FIT.Good, FIT.Good, 2, 'water every 2–3 days', true, [60, 90, 120, 150], [599, 999, 1599, 2299], 0.2, 0.6, 250, 0.9, false, 'white-matte'),
   P('calathea', 'Calathea', 'Goeppertia orbifolia', 'Painted, pet-safe leaves for a soft-lit bedroom. Likes regular water.',
-    FIT.Slow, FIT.Good, FIT.Poor, 2, 'water every 2–3 days', true, [30, 40, 55, 70], [449, 699, 1099, 1599], 0.15, 0.45, 90, 1.0, false),
+    FIT.Slow, FIT.Good, FIT.Poor, 2, 'water every 2–3 days', true, [30, 40, 55, 70], [449, 699, 1099, 1599], 0.15, 0.45, 90, 1.0, false, 'teak-bowl'),
 ];
 
 export const PLANTERS = [
@@ -36,12 +41,16 @@ export const PLANTERS = [
   { id: 'teak-bowl', name: 'Teak bowl', style: 'Japandi', shape: 'bowl', color: '#B58E62', drainage: true, price: 749, gloss: 0.15 },
   { id: 'jute-basket', name: 'Jute basket', style: 'Bohemian', shape: 'basket', color: '#C9A77C', drainage: true, price: 499, gloss: 0.0 },
   { id: 'slate-glaze', name: 'Slate glaze', style: 'Modern', shape: 'cylinder', color: '#8E9CA3', drainage: false, price: 599, gloss: 0.7 },
+  { id: 'aged-stone', name: 'Aged stone', style: 'Rustic', shape: 'round', color: '#B5AA92', drainage: true, price: 999, gloss: 0.0, finish: 'stone' },
+  { id: 'sand-concrete', name: 'Sand concrete', style: 'Modern', shape: 'flared', color: '#CBC6BA', drainage: true, price: 1099, gloss: 0.0, finish: 'concrete' },
+  { id: 'oat-matte', name: 'Oat matte', style: 'Minimal', shape: 'round', color: '#D9CFC3', drainage: true, price: 799, gloss: 0.05 },
+  { id: 'charcoal-granite', name: 'Charcoal granite', style: 'Bold', shape: 'tall', color: '#2C2C2C', drainage: true, price: 1199, gloss: 0.2, finish: 'granite' },
 ];
 
 export const diameterCm = size => [12, 16, 22, 28][Math.max(0, Math.min(3, size))];
 export function planterHeightCm(planter, size) {
   const d = diameterCm(size);
-  return planter.shape === 'bowl' ? d * 0.55 : planter.shape === 'egg' ? d * 0.95 : planter.shape === 'basket' ? d * 0.85 : d * 0.9;
+  return { bowl: 0.55, egg: 0.95, basket: 0.85, round: 0.82, flared: 0.85, tall: 1.2 }[planter.shape] * d || d * 0.9;
 }
 
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
