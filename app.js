@@ -670,7 +670,7 @@ function route() {
   document.body.classList.toggle('in-detail', view === 'plant');
   const tab = view === 'home' ? (showSaved ? 'saved' : 'home') : view;
   document.querySelectorAll('.tab').forEach(t => { t.classList.toggle('on', t.dataset.tab === tab); t.toggleAttribute('aria-current', t.dataset.tab === tab); });
-  if (view === 'home') { cardsEnter = true; buildHome(); }
+  if (view === 'home') { cardsEnter = true; buildHome(); if (location.search) history.replaceState(history.state, '', location.pathname + location.hash); }   // home's address carries no plant, so it reloads as home
   if (view === 'cart') buildCart();
   if (view === 'space') buildQuiz();
   if (view === 'plant') {
@@ -690,6 +690,9 @@ function route() {
 // behind it (go back to it) or not (the page was opened from a link: go home instead of leaving the site).
 // Lists also remember where you had scrolled, so coming back lands you where you were.
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // we put lists back where they were ourselves
+// A reload always starts on the home page; a link someone opens still goes where it points
+const navType = performance.getEntriesByType?.('navigation')?.[0]?.type;
+if (navType === 'reload' && location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`);
 let depth = history.state?.d ?? 0;
 if (history.state?.d == null) history.replaceState({ ...history.state, d: 0 }, '');
 const scrollMemo = {};
@@ -1345,7 +1348,7 @@ function putBack() {
 }
 
 // Old share links (?plant=…) open that plant
-if (!location.hash && new URLSearchParams(location.search).has('plant')) history.replaceState(null, '', `${location.pathname}${location.search}#plant`);
+if (navType !== 'reload' && !location.hash && new URLSearchParams(location.search).has('plant')) history.replaceState(null, '', `${location.pathname}${location.search}#plant`);
 renderThumbs();
 saveCart(); cartReady = true;
 route();
