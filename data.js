@@ -135,20 +135,36 @@ export function jagahCheck(plant, size, planter, stand, q, includeSwap = true) {
 }
 
 // ---------- Store: gardening tools, care and pots (pots are the PLANTERS, sold on their own at size M) ----------
-export const STORE_CATS = [['all', 'All'], ['pots', 'Pots'], ['tools', 'Tools'], ['care', 'Plant care'], ['soil', 'Soil & feed'], ['support', 'Support']];
+export const STORE_CATS = [['all', 'All'], ['pots', 'Pots'], ['tools', 'Tools'], ['care', 'Plant care'], ['soil', 'Soil & mixes'], ['manure', 'Manure & compost'], ['support', 'Support']];
 const I = (id, name, cat, price, blurb) => ({ id, name, cat, price, blurb });
 export const PRODUCTS = [
   I('watering-can', 'Copper watering can', 'tools', 1299, '1.5 litre, long spout to reach under the leaves.'),
   I('trowel', 'Hand trowel', 'tools', 349, 'Steel scoop with a teak handle, for potting and topping up soil.'),
   I('fork', 'Hand fork', 'tools', 349, 'Loosens tired soil so water and air get to the roots.'),
   I('shears', 'Pruning shears', 'tools', 599, 'Clean cuts for dead leaves and stems up to 1.5 cm.'),
+  I('cultivator', 'Hand cultivator', 'tools', 399, 'Three curved claws to break up crusted soil and pull weeds.'),
+  I('scoop', 'Soil scoop', 'tools', 249, 'Fills a pot without spilling soil over the rim.'),
+  I('dibber', 'Teak dibber', 'tools', 199, 'Makes neat holes for seeds, bulbs and cuttings.'),
+  I('pruning-saw', 'Folding pruning saw', 'tools', 799, 'For woody stems too thick for shears, like an olive or a rubber plant.'),
+  I('sprayer', 'Pressure sprayer 1 L', 'tools', 549, 'Pump once, spray for a minute. For neem and foliar feed.'),
+  I('gloves', 'Garden gloves', 'tools', 299, 'Breathable cotton with a grippy palm. One size.'),
   I('mister', 'Glass plant mister', 'care', 449, 'A fine mist for calathea, orchids and ferns.'),
   I('seaweed', 'Seaweed tonic', 'care', 349, 'Gentle monthly boost for new leaves. 250 ml.'),
   I('neem', 'Cold-pressed neem oil', 'care', 299, 'Keeps mealybugs and mites away. Mix 5 ml per litre.'),
-  I('npk', 'Liquid NPK feed', 'soil', 299, 'Balanced plant food for the growing months. 250 ml.'),
-  I('potting-mix', 'Potting mix 5 kg', 'soil', 399, 'Airy mix of cocopeat, compost and perlite.'),
+  I('npk', 'Liquid NPK feed', 'care', 299, 'Balanced plant food for the growing months. 250 ml.'),
+  I('potting-mix', 'Potting mix 5 kg', 'soil', 399, 'Airy mix of cocopeat, compost and perlite. For most indoor plants.'),
+  I('garden-soil', 'Garden soil 10 kg', 'soil', 449, 'Rich red loam for outdoor pots and beds.'),
+  I('aroid-mix', 'Aroid mix 5 kg', 'soil', 549, 'Chunky bark, perlite and charcoal for monstera, anthurium and philodendron.'),
+  I('cactus-mix', 'Cactus & succulent mix 3 kg', 'soil', 349, 'Gritty and fast-draining, for snake plant and ZZ too.'),
+  I('orchid-mix', 'Orchid bark mix 2 kg', 'soil', 399, 'Pine bark and moss so orchid roots can breathe.'),
+  I('perlite', 'Perlite 2 L', 'soil', 199, 'Mix in a handful to make any soil drain better.'),
   I('cocopeat', 'Cocopeat block', 'soil', 199, 'Expands to 15 litres with water.'),
   I('pebbles', 'River pebbles', 'soil', 249, 'A drainage layer for pots without a hole. 1 kg.'),
+  I('vermicompost', 'Vermicompost 5 kg', 'manure', 299, 'Earthworm compost. Two handfuls per pot every two months.'),
+  I('cow-manure', 'Cow manure 5 kg', 'manure', 249, 'Well-rotted and odourless. Slow, gentle feed for the whole season.'),
+  I('leaf-compost', 'Leaf compost 5 kg', 'manure', 279, 'Dark, crumbly leaf mould that keeps soil soft and moist.'),
+  I('bone-meal', 'Bone meal 1 kg', 'manure', 229, 'Phosphorus for more flowers on hibiscus, anthurium and peace lily.'),
+  I('mustard-cake', 'Mustard cake 1 kg', 'manure', 199, 'Traditional organic feed rich in nitrogen. Soak before use.'),
   I('moss-pole', 'Moss pole 60 cm', 'support', 299, 'Lets monstera and money plant climb and grow bigger leaves.'),
   I('stand', 'Teak plant stand', 'support', 799, 'Lifts a plant 25 cm towards the light.'),
   I('grow-light', 'Clip-on grow light', 'support', 1499, 'Full-spectrum light for a dark corner, 8 hours a day.'),

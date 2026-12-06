@@ -90,13 +90,75 @@ const B = {
     const l = new THREE.Mesh(new THREE.CylinderGeometry(0.0315, 0.0315, 0.06, 24, 1, true, -1.2, 2.4), label('Neem', 'cold-pressed')); l.position.y = 0.065; g.add(l);
     return g;
   },
-  'potting-mix'() {
+  'potting-mix': () => sack({ bg: '#2f6b3f', name: 'Potting mix', kg: '5 kg', soil: ['#3b2a1c', '#4a3422', '#2c1f14'], bits: '#f2efe8', kind: 'fine' }),
+  'garden-soil': () => sack({ w: 0.26, h: 0.34, d: 0.1, bg: '#8a3b22', name: 'Garden soil', kg: '10 kg', soil: ['#7a3b22', '#94492a', '#5e2c18'], kind: 'fine' }),
+  'aroid-mix': () => sack({ bg: '#1f3d33', name: 'Aroid mix', kg: '5 kg', soil: ['#3b2a1c', '#6b4527', '#1c1c1c'], bits: '#efece4', kind: 'chunky' }),
+  'cactus-mix': () => sack({ w: 0.2, h: 0.27, bg: '#c49a5c', ink: '#3a2a14', name: 'Cactus mix', kg: '3 kg', soil: ['#a88a62', '#cdb48a', '#7c6446'], bits: '#e9e3d6', kind: 'grit' }),
+  'orchid-mix': () => sack({ w: 0.18, h: 0.25, bg: '#5d4680', name: 'Orchid bark', kg: '2 kg', soil: ['#7a4a28', '#9a6236', '#5a3620'], bits: '#7d8a4a', kind: 'chunky' }),
+  perlite: () => sack({ w: 0.16, h: 0.22, d: 0.07, bg: '#ecebe6', ink: '#2f6b3f', name: 'Perlite', kg: '2 L', soil: ['#f7f6f2', '#dedcd4', '#ffffff'], kind: 'beads' }),
+  vermicompost: () => sack({ bg: '#a87d4e', ink: '#2a1d10', name: 'Vermicompost', kg: '5 kg', soil: ['#2a1c12', '#3a2818', '#1e140c'], kind: 'fine' }),
+  'cow-manure': () => sack({ bg: '#55652b', name: 'Cow manure', kg: '5 kg', soil: ['#4a3a24', '#5c4a2e', '#3a2c1a'], bits: '#8a7a4a', kind: 'fine' }),
+  'leaf-compost': () => sack({ bg: '#34502a', name: 'Leaf compost', kg: '5 kg', soil: ['#3a2a1a', '#4f3820', '#6b4a24'], bits: '#7a5a2a', kind: 'chunky' }),
+  'bone-meal': () => sack({ w: 0.14, h: 0.2, d: 0.06, bg: '#efe4cc', ink: '#5a3d22', name: 'Bone meal', kg: '1 kg', soil: ['#e6dcc6', '#d8ccb0', '#f2ead8'], kind: 'fine', pouch: true }),
+  'mustard-cake': () => sack({ w: 0.14, h: 0.2, d: 0.06, bg: '#d39a22', ink: '#3a2a10', name: 'Mustard cake', kg: '1 kg', soil: ['#6a4a22', '#82602e', '#4e3618'], kind: 'grit', pouch: true }),
+  cultivator() {
     const g = new THREE.Group();
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.08, 4, 6, 2), [
-      kraft, kraft, kraft, kraft, label('ugaoo', 'potting mix · 5 kg', '#2f6b3f', '#f3ead7', 256, 360), kraft]);
-    const p = bag.geometry.attributes.position;   // puff the bag out a little
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, p.getZ(i) * (1 + 0.6 * (1 - (x / 0.11) ** 2) * (1 - (y / 0.15) ** 2))); }
-    bag.geometry.computeVertexNormals(); bag.position.y = 0.15; g.add(bag);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.014, 0.12, 12), teak); h.position.y = 0.06; g.add(h);
+    const fer = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.02, 12), steel); fer.position.y = 0.128; g.add(fer);
+    for (const x of [-0.026, 0, 0.026]) g.add(tube([v3(0, 0.135, 0), v3(x * 0.6, 0.18, 0.01), v3(x, 0.235, 0.03), v3(x, 0.265, 0.07), v3(x, 0.25, 0.1)], 0.005, steel));
+    return g;
+  },
+  scoop() {
+    const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xd9dcdf, metalness: 0.6, roughness: 0.3, side: THREE.DoubleSide });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.17, 28, 1, true, -Math.PI * 0.65, Math.PI * 1.3), m);
+    body.rotation.x = Math.PI / 2; body.position.set(0, 0.055, 0.02); g.add(body);
+    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.05, 28, -Math.PI * 1.15, Math.PI * 1.3), m); cap.position.set(0, 0.055, -0.065); g.add(cap);
+    const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.1, 12), teak); hd.rotation.x = Math.PI / 2; hd.position.set(0, 0.06, -0.115); g.add(hd);
+    g.rotation.y = 0.7; const o = new THREE.Group(); o.add(g); return o;
+  },
+  dibber() {
+    const g = new THREE.Group();
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.17, 20), teak); c.rotation.x = Math.PI; c.position.y = 0.085; g.add(c);
+    for (let i = 1; i <= 4; i++) { const y = 0.17 - i * 0.03, r = new THREE.Mesh(new THREE.TorusGeometry(0.02 * y / 0.17 + 0.0008, 0.0012, 6, 24), brass); r.rotation.x = Math.PI / 2; r.position.y = y; g.add(r); }
+    const t = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.09, 6, 12), teak); t.rotation.z = Math.PI / 2; t.position.y = 0.19; g.add(t);
+    return g;
+  },
+  'pruning-saw'() {
+    const g = new THREE.Group();
+    g.add(tube([v3(0, 0.0, 0), v3(0.006, 0.06, 0), v3(0.0, 0.12, 0)], 0.014, rubberRed));
+    const sh = new THREE.Shape(); const N = 26;
+    for (let i = 0; i <= N; i++) { const t = i / N, y = 0.12 + t * 0.2, x = 0.03 * Math.sin(t * 1.4) - 0.022 * (1 - t * 0.6) - (i % 2 ? 0.005 : 0); i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+    for (let i = N; i >= 0; i--) { const t = i / N, y = 0.12 + t * 0.2, x = 0.03 * Math.sin(t * 1.4) + 0.016 * (1 - t * 0.7); sh.lineTo(x, y); }
+    const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.002, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: 0.55, roughness: 0.3 })); blade.position.z = -0.001; g.add(blade);
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.03, 12), brass); bolt.rotation.x = Math.PI / 2; bolt.position.y = 0.115; g.add(bolt);
+    return g;
+  },
+  sprayer() {
+    const g = new THREE.Group(), plastic = new THREE.MeshPhysicalMaterial({ color: 0xe8efe9, roughness: 0.35, transmission: 0.5, thickness: 0.02, transparent: true, opacity: 0.8 });
+    g.add(lathe([[0, 0], [0.055, 0], [0.06, 0.02], [0.06, 0.15], [0.04, 0.18], [0.025, 0.19], [0, 0.19]], plastic));
+    g.add(lathe([[0, 0.004], [0.054, 0.004], [0.056, 0.09], [0, 0.09]], liquid(0x9cc46a)));
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 20), new THREE.MeshStandardMaterial({ color: 0x2f6b3f, roughness: 0.4 })); neck.position.y = 0.2; g.add(neck);
+    const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 10), blackPlastic); pump.position.y = 0.245; g.add(pump);
+    const knob = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.05, 4, 10), new THREE.MeshStandardMaterial({ color: 0x2f6b3f, roughness: 0.4 })); knob.rotation.z = Math.PI / 2; knob.position.y = 0.28; g.add(knob);
+    g.add(tube([v3(0.02, 0.2, 0), v3(0.07, 0.22, 0), v3(0.12, 0.25, 0)], 0.004, brass));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.02, 10), brass); tip.position.set(0.125, 0.255, 0); tip.rotation.z = -1.0; g.add(tip);
+    return g;
+  },
+  gloves() {
+    const g = new THREE.Group();
+    const cloth = new THREE.MeshStandardMaterial({ roughness: 1, map: tex(64, 64, (c, w, h) => { c.fillStyle = '#7fa36a'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(40,60,30,.25)'; for (let y = 0; y < h; y += 3) c.fillRect(0, y, w, 1); for (let x = 0; x < w; x += 3) c.fillRect(x, 0, 1, h); }, [3, 3]) });
+    const cuff = new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 1 });
+    const grip = new THREE.MeshStandardMaterial({ color: 0x2c4a33, roughness: 0.7 });
+    [[-0.025, 0, -0.012, 0.12], [0.03, 0.01, 0.012, -0.1]].forEach(([x, y0, z, tilt], k) => {
+      const one = new THREE.Group();
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.05, 20), cuff); c.scale.z = 0.4; c.position.y = 0.025; one.add(c);
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.028, 3, 3, 1), k ? grip : cloth); palm.position.y = 0.1; one.add(palm);
+      [[-0.03, 0.055], [-0.01, 0.068], [0.01, 0.064], [0.03, 0.05]].forEach(([fx, L]) => {
+        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, L, 4, 10), k ? grip : cloth); f.position.set(fx, 0.15 + L / 2, 0); one.add(f);
+      });
+      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.04, 4, 10), k ? grip : cloth); th.position.set(0.05, 0.1, 0); th.rotation.z = -0.8; one.add(th);
+      one.position.set(x, y0, z); one.rotation.z = tilt; if (k) one.scale.x = -1; g.add(one);
+    });
     return g;
   },
   cocopeat() {
@@ -139,7 +201,6 @@ const B = {
     const g = new THREE.Group(); g.add(b); return g;
   },
 };
-const kraft = new THREE.MeshStandardMaterial({ color: 0xb48a5a, roughness: 0.95 });
 function flask(color, name, sub) {
   const g = new THREE.Group();
   const pts = [[0, 0]]; for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + i / 12 * Math.PI * 0.85; pts.push([Math.cos(a) * 0.06, 0.06 + Math.sin(a) * 0.06]); }
@@ -149,6 +210,49 @@ function flask(color, name, sub) {
   const c = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.03, 12), cork); c.position.y = 0.205; g.add(c);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.045), label(name, sub)); tag.position.set(0, 0.06, 0.061); g.add(tag);
   return g;
+}
+
+// a puffed bag of soil or manure, standing up, with a printed front and a window that shows what is inside
+function soilPatch(c, x, y, w, h, cols, bits, kind) {
+  const r = rng(cols[0].length * 7 + w);
+  c.fillStyle = cols[0]; c.fillRect(x, y, w, h);
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  const n = kind === 'fine' ? 900 : kind === 'grit' ? 700 : kind === 'beads' ? 260 : 140;
+  for (let i = 0; i < n; i++) {
+    const px = x + r() * w, py = y + r() * h;
+    if (kind === 'chunky') { c.fillStyle = cols[i % 3]; c.save(); c.translate(px, py); c.rotate(r() * 3); c.fillRect(-6, -3, 6 + r() * 10, 4 + r() * 5); c.restore(); }
+    else if (kind === 'beads') { c.fillStyle = cols[i % 3]; c.beginPath(); c.arc(px, py, 2 + r() * 3, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.08)'; c.stroke(); }
+    else { c.fillStyle = cols[i % 3]; c.fillRect(px, py, kind === 'grit' ? 2 + r() * 3 : 1 + r() * 2, kind === 'grit' ? 2 + r() * 3 : 1 + r() * 2); }
+  }
+  if (bits) for (let i = 0; i < 70; i++) { c.fillStyle = bits; c.beginPath(); c.arc(x + r() * w, y + r() * h, 1.5 + r() * 2, 0, 7); c.fill(); }
+  c.restore();
+}
+function sack({ w = 0.22, h = 0.3, d = 0.08, bg, ink = '#f3ead7', name, kg, soil, bits, kind = 'fine', pouch = false }) {
+  const W = 256, H = Math.round(256 * h / w);
+  const front = new THREE.MeshStandardMaterial({ roughness: pouch ? 0.45 : 0.8, map: tex(W, H, (c) => {
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,.07)'; c.fillRect(0, 0, W, H * 0.16);
+    c.fillStyle = ink; c.textAlign = 'center';
+    c.font = `600 ${Math.round(W * 0.11)}px Outfit, sans-serif`; c.fillText('ugaoo', W / 2, H * 0.12);
+    c.font = `600 ${Math.round(W * (name.length > 10 ? 0.115 : 0.14))}px Outfit, sans-serif`; c.fillText(name, W / 2, H * 0.3);
+    c.font = `400 ${Math.round(W * 0.085)}px Outfit, sans-serif`; c.fillText(kg, W / 2, H * 0.4);
+    const px = W * 0.14, py = H * 0.47, pw = W * 0.72, ph = H * 0.38;
+    soilPatch(c, px, py, pw, ph, soil, bits, kind);
+    c.strokeStyle = ink; c.lineWidth = 3; c.beginPath(); c.roundRect(px, py, pw, ph, 14); c.stroke();
+    c.font = `400 ${Math.round(W * 0.06)}px Outfit, sans-serif`; c.fillText('100% organic', W / 2, H * 0.94);
+  }) });
+  const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(bg).multiplyScalar(0.85), roughness: pouch ? 0.45 : 0.85 });
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 6, 8, 2), [side, side, side, side, front, side]);
+  const p = bag.geometry.attributes.position;   // puff the middle out and pinch the top and bottom flat
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), ux = x / (w / 2), uy = y / (h / 2);
+    const puff = (1 - ux * ux) * (1 - Math.max(0, uy) ** 4 * 0.9) * (1 - Math.max(0, -uy) ** 6 * 0.4);
+    p.setZ(i, p.getZ(i) * (0.35 + 0.95 * puff));
+    if (uy < 0) p.setX(i, x * (1 + 0.05 * (1 - ux * ux)));
+  }
+  bag.geometry.computeVertexNormals(); bag.position.y = h / 2;
+  const seal = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, h * 0.05, d * 0.32), side); seal.position.y = h * 0.985;
+  const g = new THREE.Group(); g.add(bag, seal); return g;
 }
 
 const cache = new Map();
@@ -231,10 +335,10 @@ export function buildShop() {
   const groups = [
     ['Pots & planters', D.potProducts()],
     ['Tools', D.PRODUCTS.filter(p => p.cat === 'tools')],
-    ['Plant tonics', D.PRODUCTS.filter(p => p.cat === 'care' || p.cat === 'soil')],
-    ['Support', D.PRODUCTS.filter(p => p.cat === 'support')],
+    ['Soil & manure', D.PRODUCTS.filter(p => p.cat === 'soil' || p.cat === 'manure')],
+    ['Care & support', D.PRODUCTS.filter(p => p.cat === 'care' || p.cat === 'support')],
   ];
-  const rows = [0.62, 1.12, 1.62];
+  const rows = [0.16, 0.64, 1.12, 1.6];
   groups.forEach(([title, list], wi) => {
     const wall = new THREE.Group(); wall.rotation.y = -wi * Math.PI / 2;   // wall 0 straight ahead, then to the right
     const back = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, H), wallMat); back.position.set(0, H / 2, -R); back.receiveShadow = true; wall.add(back);
@@ -243,10 +347,11 @@ export function buildShop() {
       const board = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.035, 0.34), shelfMat); board.position.set(0, y, -R + 0.17); board.castShadow = board.receiveShadow = true; wall.add(board);
       for (const x of [-1.4, 0, 1.4]) { const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.26), shelfMat); br.position.set(x, y - 0.085, -R + 0.13); wall.add(br); }
     }
-    // spread the products over the rows, front of the shelf, evenly
-    const perRow = Math.ceil(list.length / rows.length);
+    // spread the products over the rows, front of the shelf, evenly (the lower rows take any extra)
+    const R4 = rows.length, sizes = rows.map((_, r) => Math.floor(list.length / R4) + (r < list.length % R4 ? 1 : 0));
     list.forEach((p, i) => {
-      const row = Math.floor(i / perRow), n = Math.min(perRow, list.length - row * perRow), col = i - row * perRow;
+      let row = 0, col = i; while (col >= sizes[row]) col -= sizes[row++];
+      const n = sizes[row];
       const x = (col - (n - 1) / 2) * Math.min(0.7, 3 / n);
       const obj = product(p);
       const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3());
