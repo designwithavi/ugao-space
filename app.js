@@ -661,6 +661,9 @@ const canCamera = !!navigator.mediaDevices?.getUserMedia && window.isSecureConte
 let xrSupported = false;
 const xrCheck = (navigator.xr?.isSessionSupported('immersive-ar') ?? Promise.resolve(false)).catch(() => false)
   .then(v => { xrSupported = v; });
+// Inside the Variant Launch viewer on iPhone, WebXR appears once its SDK is ready: check again then
+addEventListener('ugao-vlaunch', () => navigator.xr?.isSessionSupported('immersive-ar').then(v => { xrSupported = v; }).catch(() => {}));
+const launchNeeded = () => !!(window.vlaunch?.launchRequired && window.VLaunch && !xrSupported);
 xrCheck.then(() => {
   if (xrSupported || canCamera) return;
   if (matchMedia('(pointer: fine)').matches) { $('openOnPhone').hidden = false; $('arBtn').hidden = true; setTimeout(renderQr, 300); }
@@ -683,6 +686,7 @@ function prepareQuickLook() {
   qlKey = key;
   const { root } = buildLook(state);
   addBackFaces(root);
+  root.updateMatrixWorld(true);                    // the exporter reads world matrices: make them current (true scale, metres)
   const job = qlJob = new USDZExporter().parseAsync(root, { quickLookCompatible: true }).then(usdz => {
     if (qlKey !== key) return null;                  // the look changed while this was being made
     if (qlUrl) URL.revokeObjectURL(qlUrl);
@@ -730,8 +734,10 @@ async function startQuickLook() {
 }
 
 $('arBtn').onclick = () => {
-  if (quickLook) startQuickLook();
+  // iPhone Safari: reopen this same page (same look, same URL) with Apple's AR tracking switched on. Has to run in the tap.
+  if (launchNeeded()) { toast('Opening the AR view…'); window.VLaunch.launch(location.href); }
   else if (xrSupported) startXR();
+  else if (quickLook) startQuickLook();               // no Launch key yet: Apple's AR viewer
   else if (canCamera) startCamera();
   else toast('Open this page on a phone or tablet to see the plant in your room.');
 };
@@ -801,7 +807,8 @@ async function startXR() {
   const aim = aimNdc(), tanV = Math.tan(THREE.MathUtils.degToRad(30));
   const offsetRay = typeof XRRay !== 'undefined'
     ? new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x: aim.x * tanV * innerWidth / innerHeight, y: aim.y * tanV, z: -1, w: 0 }) : undefined;
-  hitSource = await session.requestHitTestSource(offsetRay ? { space: viewerSpace, offsetRay } : { space: viewerSpace });
+  try { hitSource = await session.requestHitTestSource(offsetRay ? { space: viewerSpace, offsetRay } : { space: viewerSpace }); }
+  catch { hitSource = await session.requestHitTestSource({ space: viewerSpace }); } // some runtimes only aim straight ahead
   if (!session.domOverlayState) session.addEventListener('select', () => placeNow());
   session.addEventListener('end', () => { if (arMode === 'xr') { xrSession = null; exitAR(); } });
 }
