@@ -56,7 +56,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
         </button>
         <span class="bar-title" id="barTitle" aria-hidden="true"></span>
-        <a class="logo small" href="#" aria-label="Ugaoo Space, home"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></a>
+        <a class="logo" href="#" aria-label="Ugaoo Space, home"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></a>
       </header>
       <div class="stage">
         <div class="viewer" id="viewer"></div>
@@ -160,16 +160,17 @@
       <header class="home-top">
         <span></span>
         <a class="logo" href="#" aria-label="Ugaoo Space, home"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></a>
-        <div class="seg store-seg" role="tablist" aria-label="How to shop">
-          <button role="tab" type="button" id="modeWalk" aria-selected="true">Walk in</button>
-          <button role="tab" type="button" id="modeList" aria-selected="false">Shelves</button>
-        </div>
+        <span></span>
       </header>
+      <div class="seg store-seg" role="tablist" aria-label="How to shop">
+        <button role="tab" type="button" id="modeWalk" aria-selected="true">Walk in</button>
+        <button role="tab" type="button" id="modeList" aria-selected="false">Shelves</button>
+      </div>
       <div class="shop" id="shop">
         <div class="shop-canvas" id="shopCanvas"></div>
         <p class="shop-hint" id="shopHint">Move your phone to look around · tap anything to pick it up</p>
         <button class="btn light shop-look" id="shopLook" type="button" hidden>Look around with your phone</button>
-        <div class="pick lg" id="pickCard" hidden>
+        <div class="pick-card lg" id="pickCard" hidden>
           <div class="pick-text"><b id="pickName"></b><span id="pickBlurb"></span></div>
           <div class="pick-row"><span class="price" id="pickPrice"></span>
             <button class="btn light" type="button" id="pickBack">Put back</button>
