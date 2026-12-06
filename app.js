@@ -41,6 +41,7 @@ renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewer.append(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -48,11 +49,16 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x7a6a55, 1.3));
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.position.set(1.5, 3, 2); scene.add(sun);
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
 
 // anchor = where the look stands (origin on the stage, a floor point in AR)
 const anchor = new THREE.Group(); scene.add(anchor);
 const shadow = M.contactShadow(); anchor.add(shadow);
+// the sun travels with the plant, so its shadow falls the same way wherever it is placed
+sun.position.set(1.1, 3, 1.5); anchor.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.2 }));
+ground.receiveShadow = true; ground.position.y = 0.0015; anchor.add(ground);
 const limitBar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.006, 0.006),
   new THREE.MeshBasicMaterial({ color: 0xD29B3C, transparent: true, opacity: 0.85 }));
 anchor.add(limitBar);
@@ -78,10 +84,20 @@ function buildLook(s) {
   if (s.stand) { const st = M.stand(); st.scale.set(d * 1.15, standH, d * 1.15); root.add(st); }
   const pot = M.planter(planter); pot.position.y = standH; pot.scale.set(d, ph, d); root.add(pot);
   const base = standH + ph * 0.92;
-  const total = D.heightAt(plant, s.size, s.years) / 100 + standH;
-  const h = Math.max(0.05, total - base), w = h * lerp(1, 0.85, s.years / 2);
-  const f = M.foliage(plant.id); f.position.y = base; f.scale.set(w, h, w); root.add(f);
-  return { root, total, radius: Math.max(d * 0.6, w * plant.spread * 0.5) };
+  const f = M.foliage(plant.id); f.position.y = base; root.add(f);
+  const { total, fr } = growFoliage(f, s, base, standH);
+  root.userData = { foliage: f, base, standH, d };
+  return { root, total, radius: Math.max(d * 0.6, fr) };
+}
+// Growing adds leaves: older plants have more shoots (and the newest are still unfolding), then the whole plant
+// is scaled to the height the care data predicts.
+const ageFor = s => Math.min(1, 0.5 + 0.14 * s.size / 3 + 0.36 * s.years / 2);
+function growFoliage(f, s, base, standH) {
+  const total = D.heightAt(s.plant, s.size, s.years) / 100 + standH;
+  const h = Math.max(0.05, total - base);
+  const { height, radius } = f.userData.setAge(ageFor(s));
+  const k = h / height; f.scale.setScalar(k);
+  return { total, fr: radius * k };
 }
 
 let frameKey = '';
@@ -89,12 +105,29 @@ function refreshModel() {
   if (look) anchor.remove(look);
   const { root, total, radius } = buildLook(state);
   look = root; lookInfo = { total, radius }; anchor.add(look);
+  collectShoots();
+  applyLookInfo();
+  frameStage();
+}
+// Grow slider: grow the plant that is already there (keeps its sway going) instead of rebuilding it
+function growNow() {
+  if (!look) return refreshModel();
+  const u = look.userData, { total, fr } = growFoliage(u.foliage, state, u.base, u.standH);
+  lookInfo = { total, radius: Math.max(u.d * 0.6, fr) };
+  applyLookInfo();
+}
+function applyLookInfo() {
+  const { total, radius } = lookInfo;
   shadow.scale.setScalar(Math.max(0.25, radius * 2.6));
+  const e = Math.max(0.8, total * 0.75, radius * 1.6), sc = sun.shadow.camera;
+  sc.left = sc.bottom = -e; sc.right = sc.top = e; sc.near = 0.1; sc.far = 4 + total * 2; sc.updateProjectionMatrix();
   const showLimit = state.quiz.clearance < 250 && state.years > 0;
   limitBar.visible = showLimit;
   limitBar.position.set(0, state.quiz.clearance / 100, 0); limitBar.scale.x = radius * 2 + 0.2;
   for (const id of ['limitTag', 'arLimitTag']) { $(id).hidden = !showLimit; $(id).textContent = `Your space · ${state.quiz.clearance} cm`; }
   for (const id of ['heightTag', 'arHeightTag']) $(id).textContent = `${Math.round(total * 100)} cm`;
+}
+function frameStage() {
 
   // Keep the camera fixed while the plant grows, so Grow-Ahead reads as growth
   const key = `${state.plant.id}${state.size}${state.stand}`;
@@ -112,6 +145,56 @@ function refreshModel() {
   }
 }
 
+// ---------- Sway physics: every shoot is a damped spring pushed by a soft breeze and by pokes ----------
+let shoots = [];
+function collectShoots() {
+  shoots = [];
+  look.userData.foliage.traverse(o => { if (o.userData.shoot) shoots.push({ o, k: o.userData.stiff || 1, ph: Math.random() * 6.28, ax: 0, az: 0, vx: 0, vz: 0 }); });
+}
+function sway(dt, t) {
+  dt = Math.min(dt, 1 / 30);
+  const gust = 0.45 + 0.55 * Math.max(0, Math.sin(t * 0.31) * Math.sin(t * 0.17 + 1.3));
+  for (const s of shoots) {
+    if (!s.o.visible) continue;
+    const k = 34 * s.k, c = 2.4 * Math.sqrt(k) * 0.3;               // stiffer shoots spring back faster
+    const wx = (Math.sin(t * 1.6 + s.ph) * 0.6 + Math.sin(t * 3.7 + s.ph * 2.1) * 0.25) * gust / s.k;
+    const wz = (Math.cos(t * 1.2 + s.ph * 1.7) * 0.5 + Math.sin(t * 4.3 + s.ph) * 0.2) * gust / s.k;
+    s.vx += (wx - k * s.ax - c * s.vx) * dt; s.vz += (wz - k * s.az - c * s.vz) * dt;
+    s.ax += s.vx * dt; s.az += s.vz * dt;
+    s.o.rotation.set(s.ax, 0, s.az);
+  }
+}
+// Push the shoots away from a touch (point and direction in world space)
+const pokeTmp = new THREE.Vector3(), pokeQ = new THREE.Quaternion();
+function poke(point, dir, strength = 1) {
+  pokeQ.copy(anchor.quaternion).invert();
+  const d = dir.clone().setY(0).normalize().applyQuaternion(pokeQ);
+  for (const s of shoots) {
+    if (!s.o.visible) continue;
+    s.o.getWorldPosition(pokeTmp);
+    const near = point ? Math.max(0.25, 1 - pokeTmp.setY(point.y).distanceTo(point) / 0.5) : 0.6;
+    const f = 2.6 * strength * near / Math.sqrt(s.k) * (0.7 + Math.random() * 0.6);
+    s.vx += d.z * f; s.vz -= d.x * f;
+  }
+}
+const pokeRay = new THREE.Raycaster();
+function pokeAt(clientX, clientY, el, cam) {
+  if (!look) return false;
+  const r = el.getBoundingClientRect();
+  pokeRay.setFromCamera({ x: (clientX - r.left) / r.width * 2 - 1, y: 1 - (clientY - r.top) / r.height * 2 }, cam);
+  const hit = pokeRay.intersectObject(look.userData.foliage, true).find(h => h.object.visible);
+  if (!hit) return false;
+  poke(hit.point, pokeRay.ray.direction);
+  return true;
+}
+// On the page: tap the plant to brush it (a drag still turns the view)
+let stageDown = null;
+renderer.domElement.addEventListener('pointerdown', e => { stageDown = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!arMode && stageDown && Math.hypot(e.clientX - stageDown.x, e.clientY - stageDown.y) < 6) pokeAt(e.clientX, e.clientY, renderer.domElement, camera);
+  stageDown = null;
+});
+
 // ---------- Labels that follow points in 3D ----------
 const tmp = new THREE.Vector3();
 function placeTag(el, x, y, z, cam, w, h) {
@@ -126,8 +209,10 @@ function placeTag(el, x, y, z, cam, w, h) {
 function resize() {
   if (renderer.xr.isPresenting) return;
   if (arMode === 'camera') {
-    renderer.setSize(innerWidth, innerHeight, false);
-    arCam.aspect = innerWidth / innerHeight; arCam.fov = cameraFov(); arCam.updateProjectionMatrix();
+    const { w, h } = arSize();
+    renderer.setSize(w, h, false);
+    arCam.aspect = w / h; arCam.fov = cameraFov(); arCam.updateProjectionMatrix();
+    fitVideo();
   } else {
     const r = viewer.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -397,7 +482,7 @@ function buildVerdict() {
   const edit = document.createElement('a');
   edit.className = 'btn light'; edit.href = '#space'; edit.textContent = 'Edit your space';
   actions.append(edit); host.append(actions);
-  for (const id of ['arVerdict']) { const c = $(id); c.className = `verdict-chip l${v.level}`; c.querySelector('span').textContent = v.headline; }
+  for (const id of ['arVerdict']) { const c = $(id); c.className = `verdict-chip lg l${v.level}`; c.querySelector('span').textContent = v.headline; }
   return v;
 }
 
@@ -498,13 +583,16 @@ let navCount = 0; addEventListener('hashchange', () => navCount++);
 document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (navCount > 0) history.back(); else location.hash = ''; });
 
 function buildArHud() {
+  $('arPlantImg').src = thumbs[state.plant.id] || '';
+  $('arPlantName').textContent = state.plant.name;
+  $('arPlantMeta').textContent = `Size ${D.SIZE_NAMES[state.size]} · ${growText().h} cm`;
   const host = $('arPlants'); host.innerHTML = '';
   for (const p of D.PLANTS) {
     const b = document.createElement('button');
     b.className = 'ar-plant'; b.type = 'button'; b.setAttribute('role', 'listitem');
     b.setAttribute('aria-pressed', p === state.plant);
     b.innerHTML = `<img alt="" src="${thumbs[p.id] || ''}">${p.name.split(' ')[0]}`;
-    b.onclick = () => { state.plant = p; setYears(0); update(); };
+    b.onclick = () => { state.plant = p; state.years = 0; buildGrow(); update(); };
     host.append(b);
   }
   sizeChips($('arSizes'), false);
@@ -529,7 +617,8 @@ function update() {
 let growPending = false;
 function setYears(y) {
   state.years = y; buildGrow(); buildBadges();
-  if (!growPending) { growPending = true; requestAnimationFrame(() => { growPending = false; refreshModel(); }); }
+  $('arPlantMeta').textContent = `Size ${D.SIZE_NAMES[state.size]} · ${growText().h} cm`;
+  if (!growPending) { growPending = true; requestAnimationFrame(() => { growPending = false; growNow(); }); }
 }
 for (const id of ['years', 'arYears']) $(id).addEventListener('input', e => setYears(+e.target.value));
 for (const id of ['stand', 'arStand']) $(id).addEventListener('change', e => { state.stand = e.target.checked; update(); });
@@ -581,11 +670,22 @@ $('arBtn').onclick = () => {
   else toast('Open this page on a phone or tablet to see the plant in your room.');
 };
 $('arClose').onclick = () => exitAR();
-$('arGrip').onclick = () => {
-  const min = $('arSheet').classList.toggle('min');
-  $('arGrip').setAttribute('aria-expanded', !min); $('arGrip').setAttribute('aria-label', min ? 'Show controls' : 'Hide controls');
-};
-$('arMove').onclick = () => { placed = false; };
+// Compact controls: one glass dock; "Adjust" opens a small panel above it (and closes it again)
+const panel = $('arPanel'), adjustBtn = $('arAdjust');
+let pane = 'plant';
+function showPane(p) {
+  pane = p;
+  for (const b of $('arTabs').querySelectorAll('[data-pane]')) b.setAttribute('aria-selected', b.dataset.pane === p);
+  for (const el of panel.querySelectorAll('.ar-pane')) el.hidden = el.dataset.pane !== p;
+}
+function setPanel(open, p) {
+  if (p) showPane(p);
+  panel.hidden = !open; adjustBtn.setAttribute('aria-expanded', open);
+}
+adjustBtn.onclick = () => setPanel(panel.hidden);
+$('arPlantBtn').onclick = () => setPanel(panel.hidden || pane !== 'plant', 'plant');
+$('arTabs').addEventListener('click', e => { const b = e.target.closest('[data-pane]'); if (b) showPane(b.dataset.pane); });
+$('arMove').onclick = () => { placed = false; setPanel(false); };
 
 function enterAR(mode) {
   arMode = mode; placed = false;
@@ -593,6 +693,11 @@ function enterAR(mode) {
   $('arShot').hidden = mode === 'xr';          // WebXR does not let a page read the camera image
   $('arHeightRow').hidden = mode === 'xr';      // WebXR measures the floor itself
   $('arQuickLook').hidden = !(mode === 'camera' && isIOS);
+  $('arSetupTab').hidden = mode === 'xr';         // nothing to set up when the phone tracks the room
+  $('arSetupNote').textContent = isIOS
+    ? 'On iPhone the browser can follow the phone turning but not you walking. Stay in one spot and turn to look around.'
+    : 'This browser can follow the phone turning but not you walking. Stay in one spot and turn to look around.';
+  setPanel(false, 'plant');
   anchor.visible = false; controls.enabled = false;
   document.body.style.overflow = 'hidden';
   buildArHud();
@@ -601,6 +706,7 @@ function enterAR(mode) {
 function exitAR() {
   if (xrSession) { const s = xrSession; xrSession = null; s.end().catch(() => {}); }
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
+  if (videoTex) { bgMesh.material.map = null; videoTex.dispose(); videoTex = null; }
   removeEventListener('deviceorientation', onOrient); orient = null;
   hitSource = null; arMode = null; placed = false;
   arEl.hidden = true; arEl.classList.remove('xr');
@@ -664,6 +770,8 @@ async function startCamera() {
   video.srcObject = stream;
   try { await video.play(); } catch { /* autoplay with muted+playsinline normally succeeds */ }
   if (await orientAsk === 'granted') addEventListener('deviceorientation', onOrient);
+  videoTex = new THREE.VideoTexture(video); videoTex.colorSpace = THREE.SRGBColorSpace;
+  bgMesh.material.map = videoTex; bgMesh.material.needsUpdate = true;
   enterAR('camera');
   $('arCanvasHost').append(renderer.domElement);
   arCam.position.set(0, state.phoneHeight, 0);
@@ -673,12 +781,32 @@ async function startCamera() {
 
 function onOrient(e) { if (e.alpha != null) orient = e; }
 
+// The camera picture is drawn inside the 3D view (one canvas, filling the screen, cropped like a photo app),
+// so the plant and the room can never drift apart because of page layout.
+const bgScene = new THREE.Scene(), bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, depthWrite: false }));
+bgScene.add(bgMesh);
+let videoTex = null;
+const arSize = () => ({ w: arEl.clientWidth || innerWidth, h: arEl.clientHeight || innerHeight });
+function fitVideo() {
+  if (!videoTex) return;
+  const { w, h } = arSize(), vw = video.videoWidth || 1920, vh = video.videoHeight || 1080, s = Math.max(w / vw, h / vh);
+  const rx = w / (vw * s), ry = h / (vh * s);
+  videoTex.repeat.set(rx, ry); videoTex.offset.set((1 - rx) / 2, (1 - ry) / 2);
+}
+function renderCameraView() {
+  renderer.autoClear = false; renderer.clear();
+  if (videoTex) renderer.render(bgScene, bgCam);
+  renderer.render(scene, arCam);
+  renderer.autoClear = true;
+}
+
 // Field of view of the phone's main camera (~67° across the long side), as shown with object-fit: cover
 function cameraFov() {
-  const vw = video.videoWidth || 1920, vh = video.videoHeight || 1080;
+  const vw = video.videoWidth || 1920, vh = video.videoHeight || 1080, { w, h } = arSize();
   const f = (Math.max(vw, vh) / 2) / Math.tan(THREE.MathUtils.degToRad(67 / 2));
-  const s = Math.max(innerWidth / vw, innerHeight / vh);
-  return THREE.MathUtils.radToDeg(2 * Math.atan((innerHeight / 2) / (f * s)));
+  const s = Math.max(w / vw, h / vh);
+  return THREE.MathUtils.radToDeg(2 * Math.atan((h / 2) / (f * s)));
 }
 
 const euler = new THREE.Euler(), qScreen = new THREE.Quaternion(), qTarget = new THREE.Quaternion();
@@ -691,7 +819,9 @@ function cameraFrame() {
     euler.set(d(orient.beta), d(orient.alpha), -d(orient.gamma), 'YXZ');
     qTarget.setFromEuler(euler).multiply(qWorld)
       .multiply(qScreen.setFromAxisAngle(Z, -d(screen.orientation?.angle ?? window.orientation ?? 0)));
-    arCam.quaternion.slerp(qTarget, 0.35);
+    // Follow fast turns at once (so the plant stays put on the floor), smooth only the tiny sensor jitter
+    const ang = arCam.quaternion.angleTo(qTarget);
+    arCam.quaternion.slerp(qTarget, Math.min(1, 0.35 + ang * 14));
   } else {
     arCam.rotation.set(-0.6, 0, 0); // no motion sensor: assume the phone is tilted towards the floor
   }
@@ -704,10 +834,10 @@ function cameraFrame() {
 
 // The point to aim at, in normalised screen coords: a little below the middle of the area left uncovered by the controls.
 function aimNdc() {
-  const r = $('arSheet').getBoundingClientRect(), W = innerWidth, H = innerHeight;
-  const side = r.width < W * 0.9;                       // side panel (landscape) or bottom sheet (portrait)
-  const freeW = side ? r.left : W, freeH = side ? H : r.top;
-  return { x: (freeW / 2) / W * 2 - 1, y: 1 - (freeH * 0.6) / H * 2 };
+  const r = $('arDock').getBoundingClientRect(), { w: W, h: H } = arSize();
+  const side = r.left > W * 0.35;                       // landscape: the dock sits on the right
+  const freeW = side ? r.left : W, top = 64, freeH = side ? H : r.top;
+  return { x: (freeW / 2) / W * 2 - 1, y: 1 - (top + (freeH - top) * 0.58) / H * 2 };
 }
 
 // Before placing, the plant rides on the floor marker; a tap leaves it there.
@@ -728,6 +858,7 @@ function followReticle(cam) {
 function placeNow() {
   if (!floorHit) return;
   placed = true; placedAt = performance.now();
+  poke(null, new THREE.Vector3(Math.random() - 0.5, 0, 1), 0.8); // a little settle when it lands
 }
 
 // Tap to place, drag sideways to turn
@@ -739,19 +870,23 @@ $('arTouch').addEventListener('pointermove', e => {
   if (Math.abs(dx) > 8) down.moved = true;
   if (down.moved && placed) { anchor.rotation.y += dx * 0.012; down.x = e.clientX; }
 });
-$('arTouch').addEventListener('pointerup', () => {
-  if (down && !down.moved && performance.now() - down.t < 400 && !placed) placeNow();
+$('arTouch').addEventListener('pointerup', e => {
+  if (down && !down.moved && performance.now() - down.t < 400) {
+    if (!panel.hidden) setPanel(false);                 // tapping the room tucks the controls away
+    else if (!placed) placeNow();
+    else pokeAt(e.clientX, e.clientY, arEl, arMode === 'xr' ? renderer.xr.getCamera() : arCam);
+  }
   down = null;
 });
 
 // Photo of the camera view with the plant in it
 $('arShot').onclick = () => {
-  const W = innerWidth * renderer.getPixelRatio(), H = innerHeight * renderer.getPixelRatio();
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh);
-  ctx.drawImage(video, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s);
-  renderer.render(scene, arCam); ctx.drawImage(renderer.domElement, 0, 0, W, H);
+  if (arMode !== 'camera') return;
+  const vis = reticle.visible; reticle.visible = false;
+  renderCameraView();                                   // camera picture + plant, read straight back
+  const src = renderer.domElement, c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
+  reticle.visible = vis;
   saveImage(c, `ugao-space-${state.plant.id}-in-my-room.jpg`);
 };
 
@@ -769,13 +904,15 @@ $('arQuickLook').onclick = async e => {
 // =====================================================================
 //  Render loop
 // =====================================================================
+let lastT = 0;
 renderer.setAnimationLoop((t, frame) => {
   if (!arMode && view !== 'plant') return;
+  const dt = lastT ? (t - lastT) / 1000 : 1 / 60; lastT = t;
+  sway(dt, t / 1000);
   let cam = camera, w, h;
-  if (arMode === 'xr') { xrFrame(frame); cam = renderer.xr.getCamera(); w = innerWidth; h = innerHeight; }
-  else if (arMode === 'camera') { cameraFrame(); cam = arCam; w = innerWidth; h = innerHeight; }
-  else { controls.update(); const r = viewer.getBoundingClientRect(); w = r.width; h = r.height; }
-  renderer.render(scene, cam);
+  if (arMode === 'xr') { xrFrame(frame); cam = renderer.xr.getCamera(); w = innerWidth; h = innerHeight; renderer.render(scene, cam); }
+  else if (arMode === 'camera') { cameraFrame(); cam = arCam; ({ w, h } = arSize()); renderCameraView(); }
+  else { controls.update(); const r = viewer.getBoundingClientRect(); w = r.width; h = r.height; renderer.render(scene, cam); }
   const ids = arMode ? ['arHeightTag', 'arLimitTag'] : ['heightTag', 'limitTag'];
   placeTag($(ids[0]), 0, lookInfo.total, 0, cam, w, h);
   placeTag($(ids[1]), lookInfo.radius + 0.1, state.quiz.clearance / 100, 0, cam, w, h);
