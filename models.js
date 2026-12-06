@@ -49,6 +49,12 @@ function leafPath(ctx, w, h, shape) {
     ctx.moveTo(cx, h);
     ctx.bezierCurveTo(cx - w * 0.5, h * 0.75, cx - w * 0.3, h * 0.2, cx, 0);
     ctx.bezierCurveTo(cx + w * 0.3, h * 0.2, cx + w * 0.5, h * 0.75, cx, h);
+  } else if (shape === 'violin') {    // fiddle leaf: broad, rounded top, pinched waist, narrow base
+    ctx.moveTo(cx, h);
+    ctx.bezierCurveTo(cx - w * 0.2, h * 0.95, cx - w * 0.3, h * 0.72, cx - w * 0.38, h * 0.55);
+    ctx.bezierCurveTo(cx - w * 0.52, h * 0.3, cx - w * 0.45, h * 0.04, cx, h * 0.02);
+    ctx.bezierCurveTo(cx + w * 0.45, h * 0.04, cx + w * 0.52, h * 0.3, cx + w * 0.38, h * 0.55);
+    ctx.bezierCurveTo(cx + w * 0.3, h * 0.72, cx + w * 0.2, h * 0.95, cx, h);
   } else if (shape === 'paddle') {   // Bird of Paradise: long oval blade, blunt tip
     ctx.moveTo(cx, h);
     ctx.bezierCurveTo(cx - w * 0.3, h * 0.97, cx - w * 0.5, h * 0.72, cx - w * 0.48, h * 0.42);
@@ -73,6 +79,16 @@ const LOOKS = {
   monstera:      { shape: 'monstera', base: '#3f7d2e', tip: '#326a25', edge: '#21481a', vein: 'rgba(150,190,100,.42)', veins: 8 },
   monsteraYoung: { shape: 'heart', base: '#4c8f35', tip: '#3d7a2b', edge: '#2b6322', vein: 'rgba(190,225,140,.45)', veins: 6 },
   strelitzia:    { shape: 'paddle', base: '#5c9a3e', tip: '#4a8533', edge: '#2d5c20', vein: null, veins: 0 },
+  peace:         { shape: 'lance', base: '#2f6a2a', tip: '#24561f', edge: '#1a4216', vein: 'rgba(120,170,90,.45)', veins: 8 },
+  spathe:        { shape: 'lance', base: '#f2f5ea', tip: '#fbfcf6', edge: '#d8e2c6', vein: 'rgba(200,210,180,.6)', veins: 5 },
+  anthLeaf:      { shape: 'heart', base: '#2d5d24', tip: '#24501d', edge: '#183c14', vein: 'rgba(140,180,100,.45)', veins: 6 },
+  anthSpathe:    { shape: 'heart', base: '#c8172b', tip: '#b01224', edge: '#860c18', vein: 'rgba(250,140,140,.4)', veins: 7 },
+  orchidLeaf:    { shape: 'oval', base: '#43733a', tip: '#3a6531', edge: '#2b5024', vein: null, veins: 0 },
+  orchidPetal:   { shape: 'round', base: '#f3d9ec', tip: '#fdf7fb', edge: '#e7bfd9', vein: 'rgba(214,120,180,.35)', veins: 5 },
+  hibPetal:      { shape: 'round', base: '#7d0a18', tip: '#e3283c', edge: '#c81c30', vein: 'rgba(255,150,150,.35)', veins: 6 },
+  hibLeaf:       { shape: 'oval', base: '#2f6b25', tip: '#285c20', edge: '#1d4a18', vein: 'rgba(130,180,100,.4)', veins: 5 },
+  rubber:        { shape: 'oval', base: '#24432a', tip: '#1d3822', edge: '#3d2a24', vein: 'rgba(190,80,70,.55)', veins: 0 },
+  fiddle:        { shape: 'violin', base: '#3e7c2d', tip: '#336b26', edge: '#24521c', vein: 'rgba(190,220,140,.55)', veins: 7 },
   olive:         { shape: 'lance', base: '#7a8f69', tip: '#6c8160', edge: '#5a6d50', vein: 'rgba(200,210,180,.5)', veins: 0 },
   pothos:        { shape: 'heart', base: '#5c9a39', tip: '#3c7a2a', edge: '#2e6421', vein: 'rgba(235,225,130,.55)', veins: 6 },
   snake:         { shape: 'sword', base: '#4f7a3c', tip: '#3b6430', edge: '#d9c94a', vein: null, veins: 0 },
@@ -173,7 +189,7 @@ function baseLeafMaterial(kind) {
     const W = 512, H = 1024;
     const map = canvasTex(W, H, (c, w, h) => drawLeaf(kind, c, w, h, false));
     const bump = canvasTex(W, H, (c, w, h) => { c.fillStyle = '#c8c8c8'; c.fillRect(0, 0, w, h); drawLeaf(kind, c, w, h, true); }, false);
-    const glossy = { zz: 0.8, monstera: 0.55, monsteraYoung: 0.5, snake: 0.35, pothos: 0.35, strelitzia: 0.3 }[kind] || 0.1;
+    const glossy = { zz: 0.8, monstera: 0.55, monsteraYoung: 0.5, snake: 0.35, pothos: 0.35, strelitzia: 0.3, peace: 0.6, anthLeaf: 0.6, anthSpathe: 1, orchidLeaf: 0.7, rubber: 0.9, fiddle: 0.6, hibLeaf: 0.5 }[kind] || 0.1;
     leafMats.set(kind, new THREE.MeshPhysicalMaterial({
       map, bumpMap: bump, bumpScale: 1.2, alphaTest: 0.5, side: THREE.DoubleSide,
       roughness: kind === 'zz' ? 0.32 : kind === 'calathea' ? 0.7 : 0.55, metalness: 0,
@@ -194,6 +210,20 @@ const stemMat = new THREE.MeshStandardMaterial({ color: 0x4c7a33, roughness: 0.6
 const petioleMat = new THREE.MeshPhysicalMaterial({ color: 0x5f8f3c, roughness: 0.45, clearcoat: 0.3 });
 const barkMat = new THREE.MeshStandardMaterial({ color: 0x8a7a63, roughness: 0.95 });
 const fruitMat = new THREE.MeshPhysicalMaterial({ color: 0x2a2330, roughness: 0.3, clearcoat: 0.8 });
+const spadixMat = new THREE.MeshStandardMaterial({ color: 0xe9e0b0, roughness: 0.8 });
+const anthSpadixMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.6 });
+const stamenMat = new THREE.MeshStandardMaterial({ color: 0xf4d35e, roughness: 0.5 });
+const sheathMat = new THREE.MeshPhysicalMaterial({ color: 0xb2403a, roughness: 0.4, clearcoat: 0.6 });
+/** A flower: n petals radiating around `face` from `at`; cup > 0 tips them towards the face (a bowl). */
+function flower(mat, at, face, n, L, W, cup, bend, spin = 0) {
+  const f = face.clone().normalize(), u = new THREE.Vector3().crossVectors(f, Math.abs(f.y) < 0.9 ? UP : v3(1, 0, 0)).normalize(), w = new THREE.Vector3().crossVectors(f, u);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = spin + i / n * Math.PI * 2, rad = u.clone().multiplyScalar(Math.cos(a)).add(w.clone().multiplyScalar(Math.sin(a)));
+    out.push(leafMesh(mat, at, rad.add(f.clone().multiplyScalar(cup)), f, L, W, bend, 0.2, 0, 0.05, 0.1, 0.5));
+  }
+  return out;
+}
 /** Many small meshes (in plant coordinates) as one, so a tree of leaves is a single draw. */
 function merged(meshes, mat) {
   const geos = meshes.map(m => { m.updateMatrix(); return m.geometry.applyMatrix4(m.matrix); });
@@ -358,6 +388,135 @@ const PLANTS = {
       s.add(merged(leaves, leafMat));
       fruits.forEach(f => s.add(f));
       s.grp.userData.stiff = 1.3;
+    }
+  },
+  peacelily(g, r) {
+    // a fountain of glossy lance leaves; white spathes on stalks just above them
+    const n = 20;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), yaw = i * GOLD + r() * 0.4, lean = 0.25 + (1 - k) * 0.6 + r() * 0.15;
+      const { out } = yawTilt(yaw, lean);
+      const hgt = 0.28 + k * 0.25 + r() * 0.06, end = out.clone().multiplyScalar(Math.sin(lean) * hgt * 0.8).add(v3(0, hgt, 0));
+      const s = makeShoot(g, Math.min(0.95, k * 0.7), O);
+      s.add(tube([v3(0, 0, 0), out.clone().multiplyScalar(Math.sin(lean) * hgt * 0.3).add(v3(0, hgt * 0.6, 0)), end], 0.006, petioleMat).mesh);
+      const { dir, top } = yawTilt(yaw, lean + 0.35);
+      s.add(leafMesh(leafMaterial('peace', r), end, dir, top, 0.34 + r() * 0.08, 0.14, 0.3, 0.15, 0, 0.12, 0.15));
+      s.grp.userData.stiff = 1;
+    }
+    for (let i = 0; i < 4; i++) {
+      const yaw = i * 1.7 + 0.4, { out } = yawTilt(yaw, 0.12 + r() * 0.12);
+      const top = out.clone().multiplyScalar(0.12).add(v3(0, 0.78 + r() * 0.12, 0));
+      const s = makeShoot(g, 0.1 + i * 0.1, O);
+      s.add(tube([v3(0, 0, 0), out.clone().multiplyScalar(0.05).add(v3(0, 0.4, 0)), top], 0.004, petioleMat).mesh);
+      const face = out.clone().add(v3(0, 0.3, 0)).normalize();
+      s.add(leafMesh(leafMaterial('spathe', r), top, v3(0, 1, 0).add(out.clone().multiplyScalar(0.25)), face, 0.2, 0.1, -0.12, 0.6, 0, 0.1, 0));
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.08, 8), spadixMat); sp.position.copy(top).add(face.clone().multiplyScalar(0.015)).add(v3(0, 0.04, 0)); sp.lookAt(sp.position.clone().add(v3(0, 1, 0))); sp.rotateX(Math.PI / 2);
+      s.add(sp); s.grp.userData.stiff = 1.5;
+    }
+  },
+  anthurium(g, r) {
+    // dark heart leaves on stalks; glossy red spathes, each with a yellow spike
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), yaw = i * GOLD + r() * 0.4, lean = 0.25 + (1 - k) * 0.5 + r() * 0.12;
+      const { out } = yawTilt(yaw, lean);
+      const hgt = 0.35 + k * 0.3 + r() * 0.06, end = out.clone().multiplyScalar(Math.sin(lean) * hgt).add(v3(0, hgt, 0));
+      const s = makeShoot(g, Math.min(0.95, k * 0.7), O);
+      s.add(tube([v3(0, 0, 0), out.clone().multiplyScalar(Math.sin(lean) * hgt * 0.4).add(v3(0, hgt * 0.6, 0)), end], 0.006, petioleMat).mesh);
+      const face = out.clone().multiplyScalar(0.8).add(v3(0, -0.5, 0)).normalize();
+      s.add(leafMesh(leafMaterial('anthLeaf', r), end, face, out.clone().add(v3(0, 1.2, 0)).normalize(), 0.22 + r() * 0.05, 0.16, 0.12, 0.1, 0, 0.12, 0.05));
+      s.grp.userData.stiff = 1;
+    }
+    for (let i = 0; i < 5; i++) {
+      const yaw = i * 1.31 + 0.2, lean = 0.2 + r() * 0.2, { out } = yawTilt(yaw, lean);
+      const hgt = 0.6 + r() * 0.2, top = out.clone().multiplyScalar(Math.sin(lean) * hgt).add(v3(0, hgt, 0));
+      const s = makeShoot(g, 0.05 + i * 0.08, O);
+      s.add(tube([v3(0, 0, 0), out.clone().multiplyScalar(Math.sin(lean) * hgt * 0.4).add(v3(0, hgt * 0.6, 0)), top], 0.0045, petioleMat).mesh);
+      const face = out.clone().add(v3(0, 0.6, 0)).normalize();
+      s.add(leafMesh(leafMaterial('anthSpathe', r), top, out.clone().multiplyScalar(0.7).add(v3(0, 0.4, 0)), face, 0.2, 0.17, 0.05, 0.05, 0, 0.06, 0));
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.11, 8), anthSpadixMat);
+      sp.position.copy(top).add(face.clone().multiplyScalar(0.02)).add(v3(0, 0.06, 0)); sp.rotation.set(-0.3, yaw, 0.2);
+      s.add(sp); s.grp.userData.stiff = 1.6;
+    }
+  },
+  orchid(g, r) {
+    // broad leaves lying low around the crown, two arching spikes of flowers
+    for (let i = 0; i < 6; i++) {
+      const yaw = i * 2.4 + r() * 0.3, { dir, top } = yawTilt(yaw, 1.15 + r() * 0.25);
+      const s = makeShoot(g, i * 0.05, v3(0, 0.02, 0));
+      s.add(leafMesh(leafMaterial('orchidLeaf', r), v3(0, 0.02, 0), dir, top, 0.4 + r() * 0.08, 0.16, 0.25, 0.25, 0, 0.18, 0));
+      s.grp.userData.stiff = 2.5;
+    }
+    const petal = leafMaterial('orchidPetal', r);
+    for (let b = 0; b < 2; b++) {
+      const yaw = b * 2.6 + 0.5, { out } = yawTilt(yaw, 1);
+      const pts = [v3(0, 0.03, 0), out.clone().multiplyScalar(0.02).add(v3(0, 0.45, 0)), out.clone().multiplyScalar(0.1).add(v3(0, 0.78, 0)),
+        out.clone().multiplyScalar(0.26).add(v3(0, 0.88, 0)), out.clone().multiplyScalar(0.4).add(v3(0, 0.8, 0))];
+      const s = makeShoot(g, 0.15 + b * 0.2, O);
+      const { mesh, curve } = tube(pts, 0.005, petioleMat); s.add(mesh);
+      const parts = [];
+      for (let j = 0; j < 6; j++) {
+        const t = 0.55 + j * 0.085, p = curve.getPoint(t), face = out.clone().add(v3(0, -0.15, 0)).normalize();
+        const sz = 0.1 - j * 0.006;
+        parts.push(...flower(petal, p.clone().add(v3(0, -0.02, 0)), face, 5, sz, sz * 0.75, 0.1, -0.05, r()));
+      }
+      s.add(merged(parts, petal));
+      s.grp.userData.stiff = 1.4;
+    }
+  },
+  hibiscus(g, r) {
+    // a leafy shrub of thin stems; big red five-petal flowers with a long yellow stamen
+    const leafMat = leafMaterial('hibLeaf', r), petal = leafMaterial('hibPetal', r);
+    for (let b = 0; b < 7; b++) {
+      const yaw = b * GOLD * 1.3, lean = 0.3 + r() * 0.35, { out } = yawTilt(yaw, lean);
+      const hgt = 0.7 + r() * 0.3, top = out.clone().multiplyScalar(Math.sin(lean) * hgt + 0.05).add(v3(0, hgt, 0));
+      const s = makeShoot(g, Math.min(0.9, b * 0.08), O);
+      const { mesh, curve } = tube([v3(0, 0, 0), out.clone().multiplyScalar(0.1).add(v3(0, hgt * 0.5, 0)), top], 0.008, barkMat); s.add(mesh);
+      const leaves = [], flowers = [];
+      for (let t = 0.2; t <= 1; t += 0.045 + r() * 0.03) {
+        const p = curve.getPoint(t), { dir, top: tp } = yawTilt(r() * 6.28, 0.8 + r() * 0.6);
+        leaves.push(leafMesh(leafMat, p, dir, tp, 0.15 + r() * 0.04, 0.1, 0.2, 0.15, 0, 0.1, 0.1, 0.4));
+      }
+      for (let f = 0; f < 2; f++) {
+        const t = 0.6 + f * 0.35, p = curve.getPoint(Math.min(1, t)), face = out.clone().add(v3(0, 0.5 + r() * 0.5, 0)).normalize();
+        flowers.push(...flower(petal, p, face, 5, 0.12, 0.11, 0.45, -0.15, r()));
+        const st = tube([p, p.clone().add(face.clone().multiplyScalar(0.07)), p.clone().add(face.clone().multiplyScalar(0.13))], 0.0035, stamenMat);
+        s.add(st.mesh);
+      }
+      s.add(merged(leaves, leafMat)); s.add(merged(flowers, petal));
+      s.grp.userData.stiff = 1.2;
+    }
+  },
+  rubberplant(g, r) {
+    // one upright stem; big oval leaves alternating up it, smaller towards the top, a red sheath at the tip
+    const s0 = makeShoot(g, 0, O);
+    const { mesh, curve } = tube([v3(0, 0, 0), v3(0.01, 0.5, 0), v3(-0.01, 1, 0.01)], 0.012, petioleMat); s0.add(mesh); s0.grp.userData.stiff = 4;
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), t = 0.08 + k * 0.88, p = curve.getPoint(t), yaw = i * 2.4;
+      const { out } = yawTilt(yaw, 1);
+      const s = makeShoot(g, Math.min(0.95, k * 0.75), p);
+      const end = p.clone().add(out.clone().multiplyScalar(0.04)).add(v3(0, 0.02, 0));
+      s.add(tube([p, end], 0.004, petioleMat).mesh);
+      const { dir, top } = yawTilt(yaw, 0.9 - k * 0.5);
+      const L = 0.36 - k * 0.12 + r() * 0.03;
+      s.add(leafMesh(leafMaterial('rubber', r), end, dir, top, L, L * 0.52, 0.12, 0.1, 0, 0.08, 0));
+      s.grp.userData.stiff = 1.6;
+    }
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.07, 8), sheathMat); tip.position.copy(curve.getPoint(1)).add(v3(0, 0.03, 0)); s0.add(tip);
+  },
+  fiddleleaf(g, r) {
+    // a trunk with big wavy violin leaves crowded along its upper half
+    const s0 = makeShoot(g, 0, O);
+    const { mesh, curve } = tube([v3(0, 0, 0), v3(0.02, 0.45, 0), v3(0, 1, 0.01)], 0.014, barkMat); s0.add(mesh); s0.grp.userData.stiff = 5;
+    const n = 18;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), t = 0.3 + k * 0.68, p = curve.getPoint(t), yaw = i * GOLD;
+      const s = makeShoot(g, Math.min(0.95, k * 0.72), p);
+      const { dir, top } = yawTilt(yaw, 0.75 - k * 0.35 + r() * 0.2);
+      const L = 0.3 - k * 0.08 + r() * 0.04;
+      s.add(leafMesh(leafMaterial('fiddle', r), p, dir, top, L, L * 0.72, 0.18, 0.18, (r() - 0.5) * 0.3, 0.1, 0.3));
+      s.grp.userData.stiff = 1.5;
     }
   },
   moneyplant(g, r) {

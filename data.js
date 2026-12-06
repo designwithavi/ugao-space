@@ -15,6 +15,8 @@ export const POTTING_MIX = 199;
 const P = (id, name, latin, blurb, low, bright, sun, care, water, petSafe, heights, prices, g6, g2, max, spread, jackie, pot) =>
   ({ id, name, latin, blurb, fit: { low, bright, sun }, care, water, petSafe, heights, prices, g6, g2, max, spread, jackie, pot });
 
+const F = (...a) => ({ ...P(...a), flowering: true });   // flowering plants (their own filter)
+
 export const PLANTS = [
   P('monstera', 'Monstera Deliciosa', 'Monstera deliciosa', 'Statement split-leaf plant for a bright corner beside the sofa.',
     FIT.Poor, FIT.Good, FIT.Slow, 1, 'water weekly', false, [45, 60, 90, 120], [499, 899, 1499, 2499], 0.5, 1.33, 250, 1.0, false, 'aged-stone'),
@@ -22,6 +24,18 @@ export const PLANTS = [
     FIT.Poor, FIT.Good, FIT.Good, 1, 'water weekly', false, [60, 90, 120, 150], [799, 1299, 1999, 2999], 0.15, 0.5, 300, 1.0, false, 'sand-concrete'),
   P('olive', 'Olive Tree', 'Olea europaea', 'Silvery little tree for a sunny balcony or your brightest window.',
     FIT.Poor, FIT.Slow, FIT.Good, 1, 'water weekly', true, [45, 70, 100, 140], [699, 1199, 1899, 2799], 0.08, 0.25, 250, 0.7, false, 'oat-matte'),
+  F('peacelily', 'Peace Lily', 'Spathiphyllum wallisii', 'Glossy leaves and pure white flowers, happy in a shady corner.',
+    FIT.Good, FIT.Good, FIT.Poor, 1, 'water weekly', false, [30, 45, 60, 80], [399, 649, 999, 1499], 0.15, 0.4, 100, 0.6, true, 'white-matte'),
+  F('anthurium', 'Anthurium', 'Anthurium andraeanum', 'Waxy red heart-shaped flowers that last for weeks on a bright table.',
+    FIT.Slow, FIT.Good, FIT.Poor, 1, 'water weekly', false, [30, 40, 55, 70], [549, 849, 1299, 1899], 0.1, 0.3, 90, 0.5, false, 'charcoal-granite'),
+  F('orchid', 'Moth Orchid', 'Phalaenopsis', 'Arching sprays of flowers for months. Water once a week, keep out of harsh sun.',
+    FIT.Slow, FIT.Good, FIT.Poor, 1, 'water weekly', true, [35, 45, 55, 65], [699, 999, 1499, 1999], 0.05, 0.15, 80, 0.4, false, 'oat-matte'),
+  F('hibiscus', 'Hibiscus', 'Hibiscus rosa-sinensis', 'Big red flowers all summer on a sunny balcony. Loves sun and water.',
+    FIT.Poor, FIT.Slow, FIT.Good, 2, 'water every 2–3 days', true, [40, 60, 90, 120], [449, 749, 1199, 1799], 0.3, 0.8, 200, 0.9, false, 'terracotta'),
+  P('rubberplant', 'Rubber Plant', 'Ficus elastica', 'Big glossy deep-green leaves on an upright stem. Easy, and grows fast.',
+    FIT.Slow, FIT.Good, FIT.Slow, 1, 'water weekly', false, [40, 60, 90, 130], [449, 799, 1299, 1999], 0.25, 0.7, 250, 0.6, false, 'charcoal-granite'),
+  P('fiddleleaf', 'Fiddle Leaf Fig', 'Ficus lyrata', 'Sculptural violin-shaped leaves. Likes the same bright spot every day.',
+    FIT.Poor, FIT.Good, FIT.Slow, 1, 'water weekly', false, [60, 90, 120, 160], [899, 1399, 2199, 3199], 0.15, 0.45, 300, 0.7, false, 'sand-concrete'),
   P('snakeplant', 'Snake Plant', 'Dracaena trifasciata', 'Upright, almost unkillable. Happy in low light and forgiving of missed waterings.',
     FIT.Good, FIT.Good, FIT.Good, 0, 'water every 2–3 weeks', false, [30, 45, 65, 90], [349, 599, 999, 1599], 0.1, 0.3, 120, 0.45, true, 'charcoal-granite'),
   P('moneyplant', 'Money Plant', 'Epipremnum aureum', "India's favourite trailing plant. Grows on a moss stick or spills from a shelf.",
@@ -119,3 +133,26 @@ export function jagahCheck(plant, size, planter, stand, q, includeSwap = true) {
   }
   return v;
 }
+
+// ---------- Store: gardening tools, care and pots (pots are the PLANTERS, sold on their own at size M) ----------
+export const STORE_CATS = [['all', 'All'], ['pots', 'Pots'], ['tools', 'Tools'], ['care', 'Plant care'], ['soil', 'Soil & feed'], ['support', 'Support']];
+const I = (id, name, cat, price, blurb) => ({ id, name, cat, price, blurb });
+export const PRODUCTS = [
+  I('watering-can', 'Copper watering can', 'tools', 1299, '1.5 litre, long spout to reach under the leaves.'),
+  I('trowel', 'Hand trowel', 'tools', 349, 'Steel scoop with a teak handle, for potting and topping up soil.'),
+  I('fork', 'Hand fork', 'tools', 349, 'Loosens tired soil so water and air get to the roots.'),
+  I('shears', 'Pruning shears', 'tools', 599, 'Clean cuts for dead leaves and stems up to 1.5 cm.'),
+  I('mister', 'Glass plant mister', 'care', 449, 'A fine mist for calathea, orchids and ferns.'),
+  I('seaweed', 'Seaweed tonic', 'care', 349, 'Gentle monthly boost for new leaves. 250 ml.'),
+  I('neem', 'Cold-pressed neem oil', 'care', 299, 'Keeps mealybugs and mites away. Mix 5 ml per litre.'),
+  I('npk', 'Liquid NPK feed', 'soil', 299, 'Balanced plant food for the growing months. 250 ml.'),
+  I('potting-mix', 'Potting mix 5 kg', 'soil', 399, 'Airy mix of cocopeat, compost and perlite.'),
+  I('cocopeat', 'Cocopeat block', 'soil', 199, 'Expands to 15 litres with water.'),
+  I('pebbles', 'River pebbles', 'soil', 249, 'A drainage layer for pots without a hole. 1 kg.'),
+  I('moss-pole', 'Moss pole 60 cm', 'support', 299, 'Lets monstera and money plant climb and grow bigger leaves.'),
+  I('stand', 'Teak plant stand', 'support', 799, 'Lifts a plant 25 cm towards the light.'),
+  I('grow-light', 'Clip-on grow light', 'support', 1499, 'Full-spectrum light for a dark corner, 8 hours a day.'),
+  I('twine', 'Jute twine', 'support', 99, 'Ties climbers to their pole. 50 m.'),
+];
+export const potProducts = () => PLANTERS.map(p => ({ id: 'pot-' + p.id, name: p.name + ' planter', cat: 'pots', price: p.price, blurb: `${p.style} · 16 cm${p.drainage ? ' · drainage hole' : ' · no drainage hole'}`, planter: p }));
+export const allProducts = () => [...potProducts(), ...PRODUCTS];

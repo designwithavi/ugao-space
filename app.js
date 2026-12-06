@@ -12,6 +12,7 @@ import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
 import * as D from './data.js';
 import * as M from './models.js';
 import { FloorTracker } from './track.js';
+import * as S from './store.js';
 
 const $ = id => document.getElementById(id);
 
@@ -21,6 +22,7 @@ const state = {
   quiz: { room: 0, light: 'bright', care: 1, pets: false, clearance: 160 },
   phoneHeight: 1.4,
 };
+try { const ph = +localStorage.getItem('ugao.phoneH'); if (ph === 1 || ph === 1.4) state.phoneHeight = ph; } catch { /* private mode */ }
 (function readUrl() {
   const u = new URLSearchParams(location.search);
   const p = D.PLANTS.find(x => x.id === u.get('plant')); if (p) { state.plant = p; state.planter = D.PLANTERS.find(x => x.id === p.pot); }
@@ -137,7 +139,8 @@ function frameStage() {
     const maxH = D.heightAt(state.plant, state.size, 2) / 100 + (state.stand ? D.STAND.heightCm / 100 : 0);
     const h0 = D.heightAt(state.plant, state.size, 0) / 100 + (state.stand ? D.STAND.heightCm / 100 : 0);
     const frameH = lerp(h0, maxH, 0.35);
-    const dist = Math.max(0.9, frameH * 2.5);
+    const vh = viewer.getBoundingClientRect().height || 460;   // the pinned stage on phones is shorter: step back to fit
+    const dist = Math.max(0.9, frameH * 2.5 * Math.max(1, 480 / vh));
     controls.target.set(0, frameH * 0.36, 0);
     const az = THREE.MathUtils.degToRad(25), po = THREE.MathUtils.degToRad(78);
     camera.position.set(dist * Math.sin(po) * Math.sin(az), frameH * 0.36 + dist * Math.cos(po), dist * Math.sin(po) * Math.cos(az));
@@ -317,12 +320,13 @@ const CARE_TAG = ['Easy care', 'Weekly care', 'Needs regular care'];
 // =====================================================================
 //  Explore
 // =====================================================================
-const filters = { lowLight: false, petSafe: false, easy: false, picks: false };
+const filters = { lowLight: false, petSafe: false, easy: false, flowering: false, picks: false };
 let showSaved = false, query = '';
 const FILTERS = [
   ['lowLight', 'Low light', p => p.fit.low === D.FIT.Good],
   ['petSafe', 'Pet-safe', p => p.petSafe],
   ['easy', 'Easy care', p => p.care === 0],
+  ['flowering', 'Flowering', p => p.flowering],
   ['picks', 'Jackie’s picks', p => p.jackie],
 ];
 
@@ -537,8 +541,18 @@ $('spaceDone').onclick = () => { location.hash = ''; };
 //  Cart
 // =====================================================================
 function cartLooks() {
-  return cart.map(l => ({ ...l, plant: D.PLANTS.find(p => p.id === l.plant), planter: D.PLANTERS.find(p => p.id === l.planter) }))
+  return cart.map((l, i) => ({ ...l, i, plant: D.PLANTS.find(p => p.id === l.plant), planter: D.PLANTERS.find(p => p.id === l.planter) }))
     .filter(l => l.plant && l.planter);
+}
+// store things (tools, care, pots on their own): { item: id, qty }
+function cartItems() {
+  const all = D.allProducts();
+  return cart.map((l, i) => ({ ...l, i, product: l.item && all.find(p => p.id === l.item) })).filter(l => l.product);
+}
+function addItem(p) {
+  const same = cart.find(l => l.item === p.id);
+  if (same) same.qty++; else cart.push({ item: p.id, qty: 1 });
+  saveCart(); toast(`Added ${p.name} to your cart`);
 }
 function saveCart() {
   cart = cart.filter(l => l.qty > 0);
@@ -548,10 +562,10 @@ function saveCart() {
   if (view === 'cart') buildCart();
 }
 function buildCart() {
-  const looks = cartLooks(), n = looks.reduce((a, l) => a + l.qty, 0);
+  const looks = cartLooks(), things = cartItems(), n = [...looks, ...things].reduce((a, l) => a + l.qty, 0);
   $('cartCount').textContent = `${n} item${n === 1 ? '' : 's'}`;
   const host = $('cartList'); host.innerHTML = '';
-  looks.forEach((l, i) => {
+  looks.forEach(l => {
     const row = document.createElement('div'); row.className = 'line';
     row.innerHTML = `<img alt="" src="${thumbs[l.plant.id] || ''}"><div>
       <b>${l.plant.name}</b>
@@ -559,18 +573,30 @@ function buildCart() {
       <div class="bottom"><span class="p">${D.rupees(lookPrice(l))}</span>
         <div class="qty"><button class="icon-btn" type="button" data-d="-1" aria-label="One less">${ICON.minus}</button><span>${l.qty}</span>
         <button class="icon-btn" type="button" data-d="1" aria-label="One more">${ICON.plus}</button></div></div></div>`;
-    row.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { cart[i].qty += +b.dataset.d; saveCart(); });
+    row.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { cart[l.i].qty += +b.dataset.d; saveCart(); });
     host.append(row);
   });
-  $('cartEmpty').hidden = looks.length > 0;
-  $('cartSummary').hidden = $('checkoutBtn').hidden = !looks.length;
-  const sub = looks.reduce((a, l) => a + lookPrice(l) * l.qty, 0);
+  things.forEach(l => {
+    const row = document.createElement('div'); row.className = 'line';
+    row.innerHTML = `<img alt="" src="${productThumb(l.product)}"><div>
+      <b>${l.product.name}</b>
+      <span class="size">${D.STORE_CATS.find(c => c[0] === l.product.cat)[1]}</span>
+      <div class="bottom"><span class="p">${D.rupees(l.product.price)}</span>
+        <div class="qty"><button class="icon-btn" type="button" data-d="-1" aria-label="One less">${ICON.minus}</button><span>${l.qty}</span>
+        <button class="icon-btn" type="button" data-d="1" aria-label="One more">${ICON.plus}</button></div></div></div>`;
+    row.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { cart[l.i].qty += +b.dataset.d; saveCart(); });
+    host.append(row);
+  });
+  const any = looks.length + things.length > 0;
+  $('cartEmpty').hidden = any;
+  $('cartSummary').hidden = $('checkoutBtn').hidden = !any;
+  const sub = looks.reduce((a, l) => a + lookPrice(l) * l.qty, 0) + things.reduce((a, l) => a + l.product.price * l.qty, 0);
   const mix = looks.length ? D.POTTING_MIX : 0;
   const allGreen = looks.every(l => D.jagahCheck(l.plant, l.size, l.planter, l.stand, state.quiz, false).level === 0);
   $('cartSummary').innerHTML = `<div><span>Subtotal</span><span>${D.rupees(sub)}</span></div>
-    <div><span>Potting mix 2 kg</span><span>${D.rupees(mix)}</span></div>
+    ${looks.length ? `<div><span>Potting mix 2 kg</span><span>${D.rupees(mix)}</span></div>` : ''}
     <div><span>Delivery</span><span class="free">Free</span></div>
-    <div><span>Spot guarantee · 30 days</span><span>${allGreen ? '<span class="free">Included</span>' : 'Green spots only'}</span></div>
+    ${looks.length ? `<div><span>Spot guarantee · 30 days</span><span>${allGreen ? '<span class="free">Included</span>' : 'Green spots only'}</span></div>` : ''}
     <div class="total"><span>Total</span><span>${D.rupees(sub + mix)}</span></div>`;
 }
 $('checkoutBtn').onclick = () => toast('Prototype: checkout is not connected to a store yet.');
@@ -581,12 +607,14 @@ $('checkoutBtn').onclick = () => toast('Prototype: checkout is not connected to 
 let view = 'home';
 function route() {
   const h = location.hash.replace('#', '');
-  view = ['plant', 'space', 'cart'].includes(h) ? h : 'home';
+  view = ['plant', 'space', 'cart', 'store', 'profile'].includes(h) ? h : 'home';
   showSaved = h === 'saved';
   $('viewHome').hidden = view !== 'home';
   $('viewDetail').hidden = view !== 'plant';
   $('viewSpace').hidden = view !== 'space';
   $('viewCart').hidden = view !== 'cart';
+  $('viewStore').hidden = view !== 'store';
+  $('viewProfile').hidden = view !== 'profile';
   document.body.classList.toggle('in-detail', view === 'plant');
   const tab = view === 'home' ? (showSaved ? 'saved' : 'home') : view;
   document.querySelectorAll('.tab').forEach(t => { t.classList.toggle('on', t.dataset.tab === tab); t.toggleAttribute('aria-current', t.dataset.tab === tab); });
@@ -594,17 +622,22 @@ function route() {
   if (view === 'cart') buildCart();
   if (view === 'space') buildQuiz();
   if (view === 'plant') { frameKey = ''; update(); requestAnimationFrame(resize); }
-  scrollTo(0, 0);
+  if (view === 'profile') buildProfile();
+  openStore(view === 'store');
+  scrollTo(0, 0); $('viewDetail').querySelector('.sheet').scrollTop = 0; $('detailBar').classList.remove('scrolled');
 }
 addEventListener('hashchange', route);
 // "Back" in a view opened straight from a link has nowhere to go back to: go home instead
 let navCount = 0; addEventListener('hashchange', () => navCount++);
 // Plant page: the back button stays on screen; once the 3D view scrolls away the plant's name joins it
-addEventListener('scroll', () => {
+const sheetEl = $('viewDetail').querySelector('.sheet');
+function barState() {
   if (view !== 'plant') return;
-  const past = $('viewer').getBoundingClientRect().bottom < 90;
+  const past = $('viewer').getBoundingClientRect().bottom < 90 || sheetEl.scrollTop > 60;
   $('detailBar').classList.toggle('scrolled', past);
-}, { passive: true });
+}
+addEventListener('scroll', barState, { passive: true });
+sheetEl.addEventListener('scroll', barState, { passive: true });
 document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (navCount > 0) history.back(); else location.hash = ''; });
 
 function buildArHud() {
@@ -624,7 +657,7 @@ function buildArHud() {
   planterSwatches($('arPlanters'));
   $('arStand').checked = state.stand;
   const hh = $('arHeights'); hh.innerHTML = '';
-  [['Sitting', 1.0], ['Standing', 1.4]].forEach(([t, v]) => hh.append(chip(t, state.phoneHeight === v, () => { state.phoneHeight = v; buildArHud(); })));
+  [['Sitting', 1.0], ['Standing', 1.4]].forEach(([t, v]) => hh.append(chip(t, state.phoneHeight === v, () => { state.phoneHeight = v; store.set('ugao.phoneH', v); buildArHud(); })));
 }
 
 function update() {
@@ -1033,6 +1066,206 @@ renderer.setAnimationLoop((t, frame) => {
   placeTag($(ids[0]), 0, lookInfo.total, 0, cam, w, h);
   placeTag($(ids[1]), lookInfo.radius + 0.1, state.quiz.clearance / 100, 0, cam, w, h);
 });
+
+// =====================================================================
+//  Profile (kept on this device)
+// =====================================================================
+const me = store.get('ugao.me', { name: '', since: Date.now(), remind: false });
+function buildProfile() {
+  $('meName').value = me.name;
+  $('avatar').textContent = (me.name.trim()[0] || '🌱').toUpperCase();
+  $('meSince').textContent = `Growing with Ugaoo since ${new Date(me.since).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}`;
+  const inCart = cart.reduce((a, l) => a + l.qty, 0);
+  $('stats').innerHTML = [['#saved', saved.size, 'Saved'], ['#cart', inCart, 'In cart'], ['#space', 1, 'Spot']]
+    .map(([h, n, t]) => `<a class="lg-card" href="${h}"><b>${n}</b><span>${t}</span></a>`).join('');
+  const q = state.quiz;
+  $('spaceSummary').innerHTML = [['Room', D.ROOMS[q.room]], ['Light', D.LIGHT_NAMES[q.light]], ['Space above', `${q.clearance} cm`],
+    ['Care time', D.CARE[q.care].label], ['Pets or kids', q.pets ? 'Yes' : 'No']].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  const row = $('savedRow'); row.innerHTML = '';
+  const list = D.PLANTS.filter(p => saved.has(p.id));
+  if (!list.length) row.innerHTML = '<p class="meta">Tap the heart on a plant to keep it here.</p>';
+  for (const p of list) {
+    const a = document.createElement('a'); a.className = 'mini'; a.href = '#plant';
+    a.innerHTML = `<img alt="" src="${thumbs[p.id] || ''}">${p.name}`;
+    a.onclick = e => { e.preventDefault(); openPlant(p); };
+    row.append(a);
+  }
+  const hh = $('setHeight'); hh.innerHTML = '';
+  [['Sitting', 1.0], ['Standing', 1.4]].forEach(([t, v]) => hh.append(chip(t, state.phoneHeight === v, () => { state.phoneHeight = v; store.set('ugao.phoneH', v); buildProfile(); })));
+  $('setRemind').checked = me.remind;
+}
+$('meName').addEventListener('input', e => { me.name = e.target.value; store.set('ugao.me', me); $('avatar').textContent = (me.name.trim()[0] || '🌱').toUpperCase(); });
+$('setRemind').addEventListener('change', e => { me.remind = e.target.checked; store.set('ugao.me', me); toast(me.remind ? 'We’ll remind you when it’s time to water' : 'Reminders off'); });
+store.set('ugao.me', me);
+
+// =====================================================================
+//  Store: walk into the shed and look around (phone motion or drag), or browse the shelves as a list
+// =====================================================================
+const productThumbs = {};
+let thumbR = null;
+function productThumb(p) {
+  if (productThumbs[p.id]) return productThumbs[p.id];
+  if (!thumbR) {
+    thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    thumbR.setSize(320, 396); thumbR.setPixelRatio(1); thumbR.outputColorSpace = THREE.SRGBColorSpace; thumbR.toneMapping = THREE.ACESFilmicToneMapping;
+  }
+  const sc = new THREE.Scene(); sc.environment = scene.environment; sc.environmentIntensity = 0.8;
+  sc.add(new THREE.HemisphereLight(0xfff4e6, 0x3a2a1a, 1.8));
+  const l = new THREE.DirectionalLight(0xffefd6, 2.4); l.position.set(1, 2, 1.6); sc.add(l);
+  const obj = S.product(p); sc.add(obj);
+  const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+  const cam = new THREE.PerspectiveCamera(28, 320 / 396, 0.01, 20), dir = new THREE.Vector3(0.35, 0.35, 1).normalize();
+  cam.position.copy(c).addScaledVector(dir, size / 2 / Math.tan(THREE.MathUtils.degToRad(14)) * 1.05); cam.lookAt(c);
+  thumbR.render(sc, cam);
+  return (productThumbs[p.id] = thumbR.domElement.toDataURL('image/png'));
+}
+
+let storeMode = 'walk', storeCat = 'all';
+$('modeWalk').onclick = () => { storeMode = 'walk'; openStore(true); };
+$('modeList').onclick = () => { storeMode = 'list'; openStore(true); };
+function buildShelves() {
+  const cats = $('storeCats'); cats.innerHTML = '';
+  for (const [id, label] of D.STORE_CATS) cats.append(chip(label, storeCat === id, () => { storeCat = id; buildShelves(); }));
+  const grid = $('storeGrid'); grid.innerHTML = '';
+  for (const p of D.allProducts().filter(p => storeCat === 'all' || p.cat === storeCat)) {
+    const b = document.createElement('div'); b.className = 'card prod'; b.setAttribute('role', 'listitem');
+    b.innerHTML = `<div class="img"><img alt="" src="${productThumb(p)}"></div>
+      <div class="info"><b>${p.name}</b><span class="p">${D.rupees(p.price)}</span><span class="cat">${p.blurb}</span></div>`;
+    const add = document.createElement('button'); add.className = 'icon-btn add'; add.type = 'button'; add.innerHTML = ICON.plus;
+    add.setAttribute('aria-label', `Add ${p.name} to cart`); add.onclick = e => { e.stopPropagation(); addItem(p); };
+    b.append(add); grid.append(b);
+  }
+}
+
+// --- the walk-in shed ---
+let shop = null;   // { r, scene, cam, items, ... } built the first time you walk in
+const shopLook = { yaw: 0, pitch: -0.08, offset: null, q: null };
+function openStore(on) {
+  $('modeWalk').setAttribute('aria-selected', storeMode === 'walk'); $('modeList').setAttribute('aria-selected', storeMode === 'list');
+  $('shop').hidden = storeMode !== 'walk'; $('shelves').hidden = storeMode !== 'list';
+  const walking = on && storeMode === 'walk';
+  if (on && storeMode === 'list') buildShelves();
+  if (walking && !shop) buildShopView();
+  if (shop) {
+    shop.r.setAnimationLoop(walking ? shopFrame : null);
+    if (walking) { sizeShop(); startShopMotion(); } else stopShopMotion();
+  }
+}
+function buildShopView() {
+  const host = $('shopCanvas');
+  const r = new THREE.WebGLRenderer({ antialias: true });
+  r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.3;
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+  host.append(r.domElement);
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x2a1a0e);
+  sc.environment = scene.environment; sc.environmentIntensity = 0.35;
+  const { room, items } = S.buildShop(); sc.add(room);
+  const cam = new THREE.PerspectiveCamera(coarse ? 72 : 62, 1, 0.02, 30); cam.position.set(0, 1.42, 0);
+  shop = { r, scene: sc, cam, items, held: null, anim: null, last: 0 };
+  new ResizeObserver(sizeShop).observe(host);
+  // drag to look (also adds to the phone's own turning)
+  let down = null;
+  r.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, yaw: shopLook.yaw, pitch: shopLook.pitch, moved: 0 }; r.domElement.setPointerCapture(e.pointerId); });
+  r.domElement.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y; down.moved = Math.max(down.moved, Math.hypot(dx, dy));
+    const k = cam.fov / r.domElement.clientHeight * Math.PI / 180;
+    shopLook.yaw = down.yaw + dx * k; if (!shopLook.q) shopLook.pitch = Math.max(-1.1, Math.min(1.1, down.pitch + dy * k));
+  });
+  r.domElement.addEventListener('pointerup', e => { if (down && down.moved < 8) shopTap(e); down = null; });
+  r.domElement.addEventListener('pointercancel', () => { down = null; });
+  $('pickBack').onclick = () => putBack();
+  $('pickAdd').onclick = () => { if (shop.held) { addItem(shop.held.product); putBack(); } };
+  $('shopHint').textContent = coarse ? 'Move your phone to look around · tap anything to pick it up' : 'Drag to look around · click anything to pick it up';
+}
+function sizeShop() {
+  if (!shop) return;
+  const host = $('shopCanvas'), w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  shop.r.setSize(w, h, false); shop.cam.aspect = w / h; shop.cam.updateProjectionMatrix();
+}
+// phone motion: same maths as the camera view; the first reading faces you towards the pots wall
+function onShopOrient(e) {
+  if (e.alpha == null) return;
+  const d = THREE.MathUtils.degToRad;
+  euler.set(d(e.beta), d(e.alpha), -d(e.gamma), 'YXZ');
+  shopLook.q = (shopLook.q || new THREE.Quaternion()).setFromEuler(euler).multiply(qWorld)
+    .multiply(qScreen.setFromAxisAngle(Z, -d(screen.orientation?.angle ?? window.orientation ?? 0)));
+  if (shopLook.offset === null) {
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(shopLook.q);
+    shopLook.offset = -Math.atan2(-f.x, -f.z); shopLook.yaw = 0;
+  }
+}
+let shopMotion = false;
+async function startShopMotion(fromTap) {
+  if (shopMotion || !coarse) return;
+  const ask = typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission;
+  if (ask && !fromTap) { $('shopLook').hidden = false; return; }      // iPhone: needs a tap first
+  if (ask && await DeviceOrientationEvent.requestPermission().catch(() => 'denied') !== 'granted') { $('shopLook').hidden = true; return; }
+  $('shopLook').hidden = true; shopMotion = true; shopLook.offset = null;
+  addEventListener('deviceorientation', onShopOrient);
+}
+function stopShopMotion() { if (!shopMotion) return; removeEventListener('deviceorientation', onShopOrient); shopMotion = false; shopLook.q = null; }
+$('shopLook').onclick = () => startShopMotion(true);
+
+const tmpQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
+function shopFrame(t) {
+  const { cam, r, scene: sc } = shop;
+  const dt = shop.last ? Math.min(0.05, (t - shop.last) / 1000) : 1 / 60; shop.last = t;
+  if (shopLook.q) {   // phone: sensor orientation, turned so you start facing the pots, plus any drag
+    yawQ.setFromAxisAngle(UPV, shopLook.offset + shopLook.yaw);
+    tmpQ.copy(yawQ).multiply(shopLook.q);
+    cam.quaternion.slerp(tmpQ, 0.35);
+  } else cam.rotation.set(shopLook.pitch, shopLook.yaw, 0, 'YXZ');
+  cam.updateMatrixWorld();
+  // the picked-up thing floats in front of you and turns slowly
+  const h = shop.held;
+  if (h) {
+    const k = shop.anim ? Math.min(1, (t - shop.anim.t0) / 380) : 1, e = 1 - Math.pow(1 - k, 3);
+    const target = new THREE.Vector3(0, -0.04 - h.half, -0.85).applyMatrix4(cam.matrixWorld);
+    if (shop.anim?.back) {
+      h.obj.position.lerpVectors(shop.anim.from, shop.anim.to, e); h.obj.scale.lerpVectors(shop.anim.s0, shop.anim.s1, e);
+      h.obj.quaternion.slerpQuaternions(shop.anim.q0, shop.anim.q1, e);
+      if (k >= 1) { h.home.parent.attach(h.obj); h.obj.position.copy(h.home.pos); h.obj.quaternion.copy(h.home.quat); h.obj.scale.copy(h.home.scale); shop.held = null; shop.anim = null; }
+    } else {
+      h.obj.position.lerpVectors(shop.anim ? shop.anim.from : h.obj.position, target, shop.anim ? e : 0.3);
+      h.obj.scale.lerpVectors(shop.anim ? shop.anim.s0 : h.obj.scale, h.scaleTo, shop.anim ? e : 1);
+      h.obj.rotation.y += dt * 0.8;
+      if (k >= 1) shop.anim = null;
+    }
+  }
+  r.render(sc, cam);
+}
+const shopRay = new THREE.Raycaster();
+function shopTap(e) {
+  if (shop.held) return;
+  const rect = shop.r.domElement.getBoundingClientRect();
+  shopRay.setFromCamera({ x: (e.clientX - rect.left) / rect.width * 2 - 1, y: 1 - (e.clientY - rect.top) / rect.height * 2 }, shop.cam);
+  const hit = shopRay.intersectObjects(shop.items.map(i => i.hit), false)[0];
+  if (hit) pickUp(shop.items[hit.object.userData.item]);
+}
+function pickUp(item) {
+  const o = item.obj;
+  item.home = { parent: o.parent, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone() };
+  shop.scene.attach(o);   // keep where it is in the room, now free to move
+  const size = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+  const k = 0.2 / Math.max(size.x, size.y, size.z);
+  item.scaleTo = o.scale.clone().multiplyScalar(k); item.half = size.y * k / 2;   // float it centred in front of you
+  // centre it on the point it floats to
+  shop.held = item; shop.anim = { t0: performance.now(), from: o.position.clone(), s0: o.scale.clone() };
+  const p = item.product;
+  $('pickName').textContent = p.name; $('pickBlurb').textContent = p.blurb; $('pickPrice').textContent = D.rupees(p.price);
+  $('pickCard').hidden = false; $('shopHint').style.opacity = 0;
+}
+function putBack() {
+  const h = shop.held; if (!h || shop.anim?.back) return;
+  const parentM = h.home.parent.matrixWorld;
+  const to = h.home.pos.clone().applyMatrix4(parentM);
+  const q1 = new THREE.Quaternion().setFromRotationMatrix(parentM).multiply(h.home.quat);
+  const s1 = h.home.scale.clone().multiply(new THREE.Vector3().setFromMatrixScale(parentM));
+  shop.anim = { back: true, t0: performance.now(), from: h.obj.position.clone(), to, s0: h.obj.scale.clone(), s1, q0: h.obj.quaternion.clone(), q1 };
+  $('pickCard').hidden = true; $('shopHint').style.opacity = 1;
+}
 
 // Old share links (?plant=…) open that plant
 if (!location.hash && new URLSearchParams(location.search).has('plant')) history.replaceState(null, '', `${location.pathname}${location.search}#plant`);

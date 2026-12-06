@@ -33,7 +33,7 @@
         <button class="icon-btn plain" id="searchBtn" type="button" aria-label="Search plants" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>
-        <span class="logo">ugao<b>space</b></span>
+        <a class="logo" href="#" aria-label="Ugaoo Space, home"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></a>
         <a class="space-pill" href="#space">Your space</a>
       </header>
       <div class="search" id="searchBox" hidden>
@@ -56,6 +56,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
         </button>
         <span class="bar-title lg" id="barTitle" aria-hidden="true"></span>
+        <a class="logo small" href="#" aria-label="Ugaoo Space, home"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></a>
       </header>
       <div class="stage">
         <div class="viewer" id="viewer"></div>
@@ -144,16 +145,83 @@
       <button class="btn dark wide" type="button" id="checkoutBtn">Continue</button>
     </section>
 
+
+    <!-- ===== Store ===== -->
+    <section class="view store" id="viewStore" aria-label="Store" hidden>
+      <header class="home-top">
+        <span></span>
+        <a class="logo" href="#" aria-label="Ugaoo Space, home"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></a>
+        <div class="seg store-seg" role="tablist" aria-label="How to shop">
+          <button role="tab" type="button" id="modeWalk" aria-selected="true">Walk in</button>
+          <button role="tab" type="button" id="modeList" aria-selected="false">Shelves</button>
+        </div>
+      </header>
+      <div class="shop" id="shop">
+        <div class="shop-canvas" id="shopCanvas"></div>
+        <p class="shop-hint" id="shopHint">Move your phone to look around · tap anything to pick it up</p>
+        <button class="btn light shop-look" id="shopLook" type="button" hidden>Look around with your phone</button>
+        <div class="pick lg" id="pickCard" hidden>
+          <div class="pick-text"><b id="pickName"></b><span id="pickBlurb"></span></div>
+          <div class="pick-row"><span class="price" id="pickPrice"></span>
+            <button class="btn light" type="button" id="pickBack">Put back</button>
+            <button class="btn dark" type="button" id="pickAdd">Add to cart</button></div>
+        </div>
+      </div>
+      <div class="shelves" id="shelves" hidden>
+        <h1 class="hero-title">Pots, tools<br>&amp; plant care</h1>
+        <div class="filters" id="storeCats" role="group" aria-label="Categories"></div>
+        <div class="grid" id="storeGrid" role="list"></div>
+      </div>
+    </section>
+
+    <!-- ===== Profile ===== -->
+    <section class="view profile" id="viewProfile" aria-label="Profile" hidden>
+      <header class="home-top">
+        <span></span>
+        <a class="logo" href="#" aria-label="Ugaoo Space, home"><img src="assets/ugaoo-logo.png" alt="" width="793" height="364"><span>space</span></a>
+        <span></span>
+      </header>
+      <div class="me lg-card">
+        <div class="avatar" id="avatar" aria-hidden="true"></div>
+        <div class="me-text">
+          <label class="sr" for="meName">Your name</label>
+          <input id="meName" class="me-name" type="text" placeholder="Your name" autocomplete="name" maxlength="40">
+          <span class="meta" id="meSince"></span>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="lg-card p-block">
+        <div class="p-head"><h3>Your space</h3><a class="btn light small" href="#space">Edit</a></div>
+        <div class="kv" id="spaceSummary"></div>
+      </div>
+      <div class="lg-card p-block">
+        <div class="p-head"><h3>Saved plants</h3><a class="link" href="#saved">See all</a></div>
+        <div class="mini-row" id="savedRow"></div>
+      </div>
+      <div class="lg-card p-block">
+        <h3>Orders</h3>
+        <p class="meta">No orders yet. Looks you check out will show up here with their delivery date.</p>
+      </div>
+      <div class="lg-card p-block">
+        <h3>Settings</h3>
+        <div class="set-row"><span>Phone held in camera view</span><div class="chips" id="setHeight"></div></div>
+        <label class="toggle"><input type="checkbox" id="setRemind"><span></span>Watering reminders</label>
+      </div>
+      <p class="foot">Student concept for Ugaoo · prices are illustrative · nothing is sent anywhere, it stays on this device.</p>
+    </section>
+
     <!-- ===== Tab bar ===== -->
     <nav class="tabbar lg" aria-label="Main">
       <a href="#" class="tab" data-tab="home">
-        <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9"/><path d="M12 12C12 7 8.5 5 4 5c0 4.5 3 7 8 7Zm0 0c0-4 3-6.5 8-6.5 0 4.5-3.5 6.5-8 6.5Z"/></svg></i><span>Explore</span></a>
+        <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9"/><path d="M12 12C12 7 8.5 5 4 5c0 4.5 3 7 8 7Zm0 0c0-4 3-6.5 8-6.5 0 4.5-3.5 6.5-8 6.5Z"/></svg></i><span>Plants</span></a>
+      <a href="#store" class="tab" data-tab="store">
+        <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10"/><path d="M3 10 5 4h14l2 6c0 1.4-1.1 2.5-2.5 2.5S16 11.4 16 10c0 1.4-1.1 2.5-2.5 2.5S11 11.4 11 10c0 1.4-1.1 2.5-2.5 2.5S6 11.4 6 10c0 1.4-1.1 2.5-2.5 2.5"/><path d="M10 20v-5h4v5"/></svg></i><span>Store</span></a>
       <a href="#saved" class="tab" data-tab="saved">
         <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></i><span>Saved</span></a>
       <a href="#cart" class="tab" data-tab="cart">
         <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg><b class="badge-count" id="cartBadge" hidden></b></i><span>Cart</span></a>
-      <a href="#space" class="tab" data-tab="space">
-        <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></i><span>Your space</span></a>
+      <a href="#profile" class="tab" data-tab="profile">
+        <i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg></i><span>Profile</span></a>
     </nav>
   </div>
 
