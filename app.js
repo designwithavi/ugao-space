@@ -410,7 +410,7 @@ function openPlant(p) {
 
 function ringBadge(cls, icon, label, sub, pct) {
   const p = Math.max(4, Math.min(100, pct));
-  return `<div class="badge ${cls}">
+  return `<div class="badge ${cls}" style="--p:${p}%">
     <svg class="ring" viewBox="0 0 84 132" preserveAspectRatio="none" aria-hidden="true">
       <rect class="track" x="2" y="2" width="80" height="128" rx="40" pathLength="100"/>
       <rect x="2" y="2" width="80" height="128" rx="40" pathLength="100" stroke-dasharray="${p} 100"/></svg>
@@ -423,7 +423,7 @@ function buildBadges() {
   const now = Math.round(D.heightAt(p, state.size, state.years) + extra), max = Math.round(D.heightAt(p, state.size, 2) + extra);
   $('badges').innerHTML =
     ringBadge('b-light', ICON.sun, 'Light', ['Good fit', 'Survives', fit === D.FIT.Poor && state.quiz.light === 'low' ? 'Too dark' : 'Too sunny'][fit], [100, 55, 18][fit]) +
-    ringBadge('b-water', ICON.drop, 'Water', ['Every 2–3 wks', 'Weekly', 'Every 2–3 days'][p.care], [33, 66, 100][p.care]) +
+    ringBadge('b-water', ICON.drop, 'Water', ['Every 2–3 wks', 'Weekly', '2–3× a week'][p.care], [33, 66, 100][p.care]) +
     ringBadge('b-grow', ICON.sprout, 'Growth', `${now} → ${max} cm`, 100 * state.years / 2 + 8);
 }
 
