@@ -173,7 +173,9 @@ function frameStage() {
     const roomDist = Math.max(1.0 / (tv * aspect), (Math.max(1.1, maxH + 0.35)) / (2 * tv * 0.8));
     const dist = inRoom ? roomDist : Math.max(0.9, frameH * 2.5 * Math.max(1, 480 / vh));
     controls.target.set(inRoom ? 0.4 : 0, inRoom ? 0.05 + maxH * 0.24 : frameH * 0.36, 0);
-    controls.minAzimuthAngle = inRoom ? THREE.MathUtils.degToRad(-55) : -Infinity;
+    // turning towards the window must stop before the camera passes through that wall, even fully zoomed out
+    const toWall = (R.WIN_X + 0.25 - 0.4) / (dist * (inRoom ? 1.25 : 1.8));
+    controls.minAzimuthAngle = inRoom ? Math.max(THREE.MathUtils.degToRad(-55), Math.asin(Math.max(-1, toWall))) : -Infinity;
     controls.maxAzimuthAngle = inRoom ? THREE.MathUtils.degToRad(70) : Infinity;
     const az = THREE.MathUtils.degToRad(inRoom ? 12 : 25), po = THREE.MathUtils.degToRad(inRoom ? 75 : 78);
     const tg = controls.target;
